@@ -1,0 +1,5 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5433/order_db?currentSchema=order_schema
+    username: postgres
+    password: password
