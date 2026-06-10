@@ -13,12 +13,10 @@ import jakarta.inject.Singleton;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Singleton
-@RequiredArgsConstructor
 public class OrderService {
 
   private final KafkaCommandProducerService kafkaProducerService;
@@ -26,6 +24,20 @@ public class OrderService {
   private final OrderStatusChainRepository orderStatusChainRepository;
   private final Clock clock;
   private final Scheduler scheduler;
+
+  public OrderService(
+      final KafkaCommandProducerService kafkaProducerService,
+      final OrderRepository orderRepository,
+      final OrderStatusChainRepository orderStatusChainRepository,
+      final Clock clock,
+      final Scheduler scheduler
+  ) {
+    this.kafkaProducerService = kafkaProducerService;
+    this.orderRepository = orderRepository;
+    this.orderStatusChainRepository = orderStatusChainRepository;
+    this.clock = clock;
+    this.scheduler = scheduler;
+  }
 
   public OrderDto create(final OrderDto orderDto) {
     // TODO: validate
@@ -39,6 +51,7 @@ public class OrderService {
     order.setStatus(OrderStatus.NEW);
     order.setAmount(orderDto.getAmount());
     order.setCurrency(orderDto.getCurrency());
+    order.setRestaurantId(orderDto.getRestaurantId());
     order.setCreatedAt(clock.instant());
     orderRepository.save(order);
 

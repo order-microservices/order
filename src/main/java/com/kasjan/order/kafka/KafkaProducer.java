@@ -10,7 +10,13 @@ import io.micronaut.http.annotation.Header;
 @KafkaClient
 public interface KafkaProducer {
 
-  @Topic(Topics.ORDER_SAGA_TOPIC)
-  void send(GeneralOrderCommand command, @Header(Headers.X_RAY_ID) String rayId);
+  @Topic(Topics.PAYMENT_TOPIC)
+  void sendPayment(GeneralOrderCommand command, @Header(Headers.X_RAY_ID) String rayId);
+
+  @Topic(Topics.RESTAURANT_TOPIC)
+  void sendRestaurant(GeneralOrderCommand command, @Header(Headers.X_RAY_ID) String rayId);
+
+  @Topic(Topics.COURIER_TOPIC)
+  void sendCourier(GeneralOrderCommand command, @Header(Headers.X_RAY_ID) String rayId);
 
 }

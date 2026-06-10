@@ -11,17 +11,25 @@ import com.kasyan.common.model.OrderStatus;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import java.time.Clock;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Singleton
-@RequiredArgsConstructor
 public class CheckOrderPaymentAuthorizedTask implements Handler<String> {
 
   private final OrderRepository orderRepository;
   private final OrderStatusChainRepository orderStatusChainRepository;
   private final Clock clock;
+
+  public CheckOrderPaymentAuthorizedTask(
+      final OrderRepository orderRepository,
+      final OrderStatusChainRepository orderStatusChainRepository,
+      final Clock clock
+  ) {
+    this.orderRepository = orderRepository;
+    this.orderStatusChainRepository = orderStatusChainRepository;
+    this.clock = clock;
+  }
 
   @Override
   @Transactional

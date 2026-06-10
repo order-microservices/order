@@ -8,14 +8,16 @@ import io.micronaut.http.annotation.Body;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Header;
 import io.micronaut.http.annotation.Post;
-import lombok.RequiredArgsConstructor;
 import org.slf4j.MDC;
 
 @Controller(value = "/api/order/", produces = "application/json")
-@RequiredArgsConstructor
 public class OrderController {
 
   private final OrderService orderService;
+
+  public OrderController(final OrderService orderService) {
+    this.orderService = orderService;
+  }
 
   @Post("/create")
   public HttpResponse<OrderDto> create(@Body final OrderDto order, @Header(Headers.X_RAY_ID) final String rayId) {

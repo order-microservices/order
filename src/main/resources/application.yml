@@ -1,17 +1,25 @@
-server:
-  port: 8001
-spring:
+micronaut:
   application:
     name: order
-  datasource:
-    url: jdbc:postgresql://localhost:5432/order_db?currentSchema=order_schema
+  server:
+    port: 8001
+
+datasources:
+  default:
+    url: jdbc:postgresql://localhost:5433/order_db?currentSchema=order_schema
     username: postgres
     password: password
-  kafka:
-    bootstrap-servers: localhost:9092
-    producer:
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.apache.kafka.common.serialization.StringSerializer
-  flyway:
-    enabled: true
-    schemas: order_schema, partman
+    driver-class-name: org.postgresql.Driver
+
+kafka:
+  bootstrap:
+    servers: localhost:9092
+
+flyway:
+  datasources:
+    default:
+      enabled: true
+      default-schema: order_schema
+      schemas:
+        - order_schema
+        - partman

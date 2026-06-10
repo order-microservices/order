@@ -5,13 +5,15 @@ import io.micronaut.data.jdbc.runtime.JdbcOperations;
 import jakarta.inject.Singleton;
 import java.util.ArrayList;
 import java.util.List;
-import lombok.RequiredArgsConstructor;
 
 @Singleton
-@RequiredArgsConstructor
 public class OrderDishRepository {
 
   private final JdbcOperations jdbcOperations;
+
+  public OrderDishRepository(final JdbcOperations jdbcOperations) {
+    this.jdbcOperations = jdbcOperations;
+  }
 
   public List<OrderDish> findByOrderId(String orderId) {
     return jdbcOperations.prepareStatement(

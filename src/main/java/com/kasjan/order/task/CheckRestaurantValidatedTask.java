@@ -6,15 +6,17 @@ import com.kasjan.model.Context;
 import com.kasjan.order.repository.OrderRepository;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Singleton
-@RequiredArgsConstructor
 public class CheckRestaurantValidatedTask implements Handler<String> {
 
   private final OrderRepository orderRepository;
+
+  public CheckRestaurantValidatedTask(final OrderRepository orderRepository) {
+    this.orderRepository = orderRepository;
+  }
 
   @Override
   @Transactional
@@ -33,6 +35,6 @@ public class CheckRestaurantValidatedTask implements Handler<String> {
 
   @Override
   public Class<String> dataClazz() {
-    return null;
+    return String.class;
   }
 }

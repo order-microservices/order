@@ -6,14 +6,15 @@ import io.micronaut.data.jdbc.runtime.JdbcOperations;
 import jakarta.inject.Singleton;
 import java.time.Instant;
 import java.util.Optional;
-import lombok.RequiredArgsConstructor;
-
 
 @Singleton
-@RequiredArgsConstructor
 public class OrderRepository {
 
   private final JdbcOperations jdbcOperations;
+
+  public OrderRepository(final JdbcOperations jdbcOperations) {
+    this.jdbcOperations = jdbcOperations;
+  }
 
   public Optional<Order> findByIdForUpdate(final String id) {
     return jdbcOperations.prepareStatement(
@@ -28,6 +29,7 @@ public class OrderRepository {
             order.setStatus(OrderStatus.valueOf(resultSet.getString("status")));
             order.setAmount(resultSet.getDouble("amount"));
             order.setCurrency(resultSet.getString("currency"));
+            order.setRestaurantId(resultSet.getString("restaurant_id"));
             order.setCreatedAt(Instant.parse(resultSet.getString("created_at")));
 
             return Optional.of(order);
@@ -52,14 +54,15 @@ public class OrderRepository {
 
   public void save(final Order order) {
     jdbcOperations.prepareStatement(
-        "INSERT INTO orders(id, user_id, status, amount, currency, created_at) VALUES (?,?,?,?,?,?)",
+        "INSERT INTO orders(id, user_id, status, amount, currency, restaurant_id, created_at) VALUES (?,?,?,?,?,?,?)",
         statement -> {
           statement.setString(1, order.getId());
           statement.setString(2, order.getUserId());
           statement.setString(3, order.getStatus().name());
           statement.setDouble(4, order.getAmount());
           statement.setString(5, order.getCurrency());
-          statement.setTimestamp(6, java.sql.Timestamp.from(order.getCreatedAt()));
+          statement.setString(6, order.getRestaurantId());
+          statement.setTimestamp(7, java.sql.Timestamp.from(order.getCreatedAt()));
           statement.executeUpdate();
 
           return null;

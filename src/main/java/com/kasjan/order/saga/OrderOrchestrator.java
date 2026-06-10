@@ -16,12 +16,10 @@ import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import java.time.Clock;
 import java.time.Duration;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Singleton
-@RequiredArgsConstructor
 public class OrderOrchestrator {
 
   private final KafkaCommandProducerService commandProducerService;
@@ -30,6 +28,22 @@ public class OrderOrchestrator {
   private final OrderDishRepository orderDishRepository;
   private final Clock clock;
   private final Scheduler scheduler;
+
+  public OrderOrchestrator(
+      final KafkaCommandProducerService commandProducerService,
+      final OrderRepository orderRepository,
+      final OrderStatusChainRepository orderStatusChainRepository,
+      final OrderDishRepository orderDishRepository,
+      final Clock clock,
+      final Scheduler scheduler
+  ) {
+    this.commandProducerService = commandProducerService;
+    this.orderRepository = orderRepository;
+    this.orderStatusChainRepository = orderStatusChainRepository;
+    this.orderDishRepository = orderDishRepository;
+    this.clock = clock;
+    this.scheduler = scheduler;
+  }
 
   @Transactional
   public void handleOrderEvent(final GeneralOrderEvent event) {

@@ -8,13 +8,15 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 
 @Singleton
-@RequiredArgsConstructor
 public class OrderStatusChainRepository {
 
   private final JdbcOperations jdbcOperations;
+
+  public OrderStatusChainRepository(final JdbcOperations jdbcOperations) {
+    this.jdbcOperations = jdbcOperations;
+  }
 
   public List<OrderStatusChain> findAllByOrderId(String orderId, Instant orderCreatedAt) {
     return jdbcOperations.prepareStatement(
