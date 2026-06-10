@@ -1,26 +1,26 @@
 package com.kasjan.order.saga;
 
+import com.kasjan.Scheduler;
 import com.kasjan.order.entity.Order;
-import com.kasjan.order.entity.OrderDish;
 import com.kasjan.order.entity.OrderStatusChain;
 import com.kasjan.order.repository.OrderDishRepository;
 import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.order.repository.OrderStatusChainRepository;
 import com.kasjan.order.service.KafkaCommandProducerService;
+import com.kasjan.order.task.Tasks;
 import com.kasyan.common.commands.CheckRestaurantAvailabilityCommand;
-import com.kasyan.common.commands.CommandType;
 import com.kasyan.common.commands.FindCourierCommand;
-import com.kasyan.common.event.EventType;
 import com.kasyan.common.event.GeneralOrderEvent;
 import com.kasyan.common.model.OrderStatus;
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
 import java.time.Clock;
-import java.util.List;
+import java.time.Duration;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
 
 @Slf4j
-@Service
+@Singleton
 @RequiredArgsConstructor
 public class OrderOrchestrator {
 
@@ -29,11 +29,18 @@ public class OrderOrchestrator {
   private final OrderStatusChainRepository orderStatusChainRepository;
   private final OrderDishRepository orderDishRepository;
   private final Clock clock;
+  private final Scheduler scheduler;
 
+  @Transactional
   public void handleOrderEvent(final GeneralOrderEvent event) {
     final var type = event.getType();
     final var id = event.getId();
-    final var order = orderRepository.getReferenceById(id);
+    final var orderOpt = orderRepository.findByIdForUpdate(id);
+    if (orderOpt.isEmpty()) {
+      log.warn("Order not found by id: {}", id);
+      throw new IllegalStateException("Order not found by id: " + id);
+    }
+    final var order = orderOpt.get();
     switch (type) {
       case PAYMENT_AUTHORIZED -> handlePaymentValidated(order);
       case PAYMENT_VALIDATION_FAILED -> handlePaymentValidationFailed(order);
@@ -70,14 +77,28 @@ public class OrderOrchestrator {
             .toList()
     );
     commandProducerService.sendCommand(command);
-    orderRepository.save(order);
+    scheduler.schedule(
+        Tasks.CHECK_RESTAURANT_VALIDATED,
+        id,
+        id,
+        Duration.ofMinutes(5)
+    );
   }
 
   private void handlePaymentValidationFailed(final Order order) {
     log.info("Payment for order {} has been failed", order.getId());
-    order.setStatus(OrderStatus.PAYMENT_AUTHORIZATION_FAILED);
 
-    // TODO: command?
+    if (order.getStatus() == OrderStatus.PAYMENT_AUTHORIZED) {
+      log.info("Order {} already has status PAYMENT_AUTHORIZED", order.getId());
+      return;
+    }
+
+    if (order.getStatus() == OrderStatus.PAYMENT_AUTHORIZATION_FAILED) {
+      log.info("Order {} already has status PAYMENT_AUTHORIZATION_FAILED", order.getId());
+      return;
+    }
+
+    saveOrderStatus(order, OrderStatus.PAYMENT_AUTHORIZATION_FAILED);
   }
 
   private void handleRestaurantAvailabilityChecked(final Order order) {
@@ -91,7 +112,7 @@ public class OrderOrchestrator {
 
   private void saveOrderStatus(final Order order, final OrderStatus status) {
     order.setStatus(status);
-    orderRepository.save(order);
+    orderRepository.updateStatus(order.getId(), status);
 
     final var chain = new OrderStatusChain();
     chain.setOrderId(order.getId());

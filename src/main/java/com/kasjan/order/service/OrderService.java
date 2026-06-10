@@ -9,15 +9,15 @@ import com.kasjan.order.repository.OrderStatusChainRepository;
 import com.kasjan.order.task.Tasks;
 import com.kasyan.common.commands.ValidatePaymentCommand;
 import com.kasyan.common.model.OrderStatus;
+import jakarta.inject.Singleton;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
 
 @Slf4j
-@Service
+@Singleton
 @RequiredArgsConstructor
 public class OrderService {
 

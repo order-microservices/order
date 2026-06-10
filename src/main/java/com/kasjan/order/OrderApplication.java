@@ -1,13 +1,11 @@
 package com.kasjan.order;
 
-import org.springframework.boot.SpringApplication;
-import org.springframework.boot.autoconfigure.SpringBootApplication;
+import io.micronaut.runtime.Micronaut;
 
-@SpringBootApplication
 public class OrderApplication {
 
   public static void main(String[] args) {
-    SpringApplication.run(OrderApplication.class, args);
+    Micronaut.run(OrderApplication.class, args);
   }
 
 }

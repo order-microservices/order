@@ -1,5 +1,6 @@
 package com.kasjan.order.task;
 
+import com.kasjan.flow.Finish;
 import com.kasjan.flow.Handler;
 import com.kasjan.model.Context;
 import com.kasjan.order.entity.Order;
@@ -7,13 +8,14 @@ import com.kasjan.order.entity.OrderStatusChain;
 import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.order.repository.OrderStatusChainRepository;
 import com.kasyan.common.model.OrderStatus;
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
 
 @Slf4j
-@Component
+@Singleton
 @RequiredArgsConstructor
 public class CheckOrderPaymentAuthorizedTask implements Handler<String> {
 
@@ -22,28 +24,38 @@ public class CheckOrderPaymentAuthorizedTask implements Handler<String> {
   private final Clock clock;
 
   @Override
-  public boolean handle(final Context<String> context) {
+  @Transactional
+  public Finish handle(final Context<String> context) {
     try {
       final var orderId = context.getData();
-      final var orderOpt = orderRepository.findById(orderId);
+      final var orderOpt = orderRepository.findByIdForUpdate(orderId);
       if (orderOpt.isEmpty()) {
         log.warn("Order not found by id: {}", orderId);
-        return true;
+        return new Finish.Success();
       }
       final var order = orderOpt.get();
-      final var isPaymentAuthExists = orderStatusChainRepository.findAllByOrderId(orderId, order.getCreatedAt())
+      final var orderStatusChains = orderStatusChainRepository.findAllByOrderId(orderId, order.getCreatedAt());
+      final var isPaymentAuthExists = orderStatusChains
           .stream()
           .anyMatch(chain -> chain.getStatus() == OrderStatus.PAYMENT_AUTHORIZED);
+      final var isManualReviewExists = orderStatusChains
+          .stream()
+          .anyMatch(chain -> chain.getStatus() == OrderStatus.MANUAL_REVIEW);
 
-      if (!isPaymentAuthExists) {
+      if (isManualReviewExists) {
+        log.info("Order {} already has status MANUAL_REVIEW", orderId);
+      }
+
+      if (!isPaymentAuthExists && !isManualReviewExists) {
         log.info("Order {} not authorized", orderId);
         setManualReview(order);
       }
 
-      return true;
+      return new Finish.Success();
     } catch (final Exception e) {
       log.error("Failed to check order payment authorization", e);
-      return false;
+      //TransactionAspectSupport.currentTransactionStatus().setRollbackOnly(); TODO: ?
+      return new Finish.Failed();
     }
   }
 
@@ -54,7 +66,7 @@ public class CheckOrderPaymentAuthorizedTask implements Handler<String> {
 
   private void setManualReview(final Order order) {
     order.setStatus(OrderStatus.MANUAL_REVIEW);
-    orderRepository.save(order);
+    orderRepository.updateStatus(order.getId(), OrderStatus.MANUAL_REVIEW);
 
     final var chain = new OrderStatusChain();
     chain.setOrderId(order.getId());

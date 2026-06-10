@@ -1,13 +1,13 @@
 package com.kasjan.order;
 
-import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import org.junit.jupiter.api.Test;
+
+@MicronautTest
 class OrderApplicationTests {
 
   @Test
   void contextLoads() {
   }
-
 }
