@@ -1,6 +1,7 @@
 package com.kasjan.order.config;
 
 import com.kasjan.Scheduler;
+import com.kasjan.order.task.CheckCourierTookOrderTask;
 import com.kasjan.order.task.CheckOrderPaymentAuthorizedTask;
 import com.kasjan.order.task.CheckRestaurantValidatedTask;
 import com.kasjan.order.task.Tasks;
@@ -27,13 +28,15 @@ public class CommonConfig {
   public Scheduler scheduler(
       final ConnectionOperations<Connection> connectionOperations,
       final CheckOrderPaymentAuthorizedTask checkOrderPaymentAuthorizedTask,
-      final CheckRestaurantValidatedTask checkRestaurantValidatedTask
+      final CheckRestaurantValidatedTask checkRestaurantValidatedTask,
+      final CheckCourierTookOrderTask checkCourierTookOrderTask
   ) {
     final var builder = new Scheduler.Builder();
     return builder.connectionOperations(connectionOperations)
         .executor(Executors.newCachedThreadPool())
         .task(Tasks.CHECK_ORDER_PAYMENT_AUTHORIZED, checkOrderPaymentAuthorizedTask)
         .task(Tasks.CHECK_RESTAURANT_VALIDATED, checkRestaurantValidatedTask)
+        .task(Tasks.CHECK_COURIER_TOOK_ORDER, checkCourierTookOrderTask)
         .build();
   }
 

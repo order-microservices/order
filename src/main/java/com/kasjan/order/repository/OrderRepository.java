@@ -6,6 +6,7 @@ import io.micronaut.data.jdbc.runtime.JdbcOperations;
 import jakarta.inject.Singleton;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 @Singleton
 public class OrderRepository {
@@ -30,7 +31,9 @@ public class OrderRepository {
             order.setAmount(resultSet.getDouble("amount"));
             order.setCurrency(resultSet.getString("currency"));
             order.setRestaurantId(resultSet.getString("restaurant_id"));
-            order.setCreatedAt(Instant.parse(resultSet.getString("created_at")));
+            order.setOrderCourierId(resultSet.getString("order_courier_id"));
+            order.setTimesCourierAssigned(resultSet.getInt("times_courier_assigned"));
+            order.setCreatedAt(resultSet.getTimestamp("created_at").toInstant());
 
             return Optional.of(order);
           }
@@ -65,6 +68,35 @@ public class OrderRepository {
           statement.setTimestamp(7, java.sql.Timestamp.from(order.getCreatedAt()));
           statement.executeUpdate();
 
+          return null;
+        }
+    );
+  }
+
+  public void assignCourier(final String orderId, final String orderCourierId) {
+    jdbcOperations.prepareStatement(
+        """
+            UPDATE orders
+            SET order_courier_id = ?,
+                times_courier_assigned = times_courier_assigned + 1
+            WHERE id = ?
+            """,
+        stmt -> {
+          stmt.setObject(1, UUID.fromString(orderCourierId));
+          stmt.setString(2, orderId);
+          stmt.executeUpdate();
+          return null;
+        }
+    );
+  }
+
+  public void unassignCourier(final String orderId) {
+    jdbcOperations.prepareStatement(
+        "UPDATE orders SET order_courier_id = NULL, status = ? WHERE id = ?",
+        stmt -> {
+          stmt.setString(1, OrderStatus.COURIER_UNASSIGNED.name());
+          stmt.setString(2, orderId);
+          stmt.executeUpdate();
           return null;
         }
     );

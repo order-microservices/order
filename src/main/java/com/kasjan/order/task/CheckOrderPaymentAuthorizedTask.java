@@ -1,7 +1,6 @@
 package com.kasjan.order.task;
 
 import com.kasjan.flow.Finish;
-import com.kasjan.flow.Handler;
 import com.kasjan.model.Context;
 import com.kasjan.order.entity.Order;
 import com.kasjan.order.entity.OrderStatusChain;
@@ -15,7 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Singleton
-public class CheckOrderPaymentAuthorizedTask implements Handler<String> {
+public class CheckOrderPaymentAuthorizedTask extends AbstractOrderTask {
 
   private final OrderRepository orderRepository;
   private final OrderStatusChainRepository orderStatusChainRepository;
@@ -65,11 +64,6 @@ public class CheckOrderPaymentAuthorizedTask implements Handler<String> {
       //TransactionAspectSupport.currentTransactionStatus().setRollbackOnly(); TODO: ?
       return new Finish.Failed();
     }
-  }
-
-  @Override
-  public Class<String> dataClazz() {
-    return String.class;
   }
 
   private void setManualReview(final Order order) {

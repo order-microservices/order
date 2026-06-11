@@ -2,7 +2,6 @@ package com.kasjan.order.service;
 
 import com.kasjan.order.kafka.KafkaProducer;
 import com.kasyan.common.Headers;
-import com.kasyan.common.commands.CommandType;
 import com.kasyan.common.commands.GeneralOrderCommand;
 import jakarta.inject.Singleton;
 import org.slf4j.MDC;
@@ -18,14 +17,19 @@ public class KafkaCommandProducerService {
 
   public void sendCommand(final GeneralOrderCommand command) {
     final var rayId = MDC.get(Headers.X_RAY_ID);
-    if (command.getType() == CommandType.VALIDATE_PAYMENT) {
-      kafkaProducer.sendPayment(command, rayId);
-    } else if (command.getType() == CommandType.CHECK_RESTAURANT_AVAILABILITY) {
-      kafkaProducer.sendRestaurant(command, rayId);
-    } else if (command.getType() == CommandType.FIND_COURIER) {
-      kafkaProducer.sendCourier(command, rayId);
-    } else {
-      throw new IllegalArgumentException("Unsupported command type: " + command.getType());
+    switch (command.getType()) {
+      case VALIDATE_PAYMENT:
+        kafkaProducer.sendPayment(command, rayId);
+        break;
+      case CHECK_RESTAURANT_AVAILABILITY:
+        kafkaProducer.sendRestaurant(command, rayId);
+        break;
+      case ASSIGN_COURIER:
+      case UNASSIGN_COURIER:
+        kafkaProducer.sendCourier(command, rayId);
+        break;
+      default:
+        throw new IllegalArgumentException("Unsupported command type: " + command.getType());
     }
   }
 }

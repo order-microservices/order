@@ -1,7 +1,6 @@
 package com.kasjan.order.task;
 
 import com.kasjan.flow.Finish;
-import com.kasjan.flow.Handler;
 import com.kasjan.model.Context;
 import com.kasjan.order.repository.OrderRepository;
 import io.micronaut.transaction.annotation.Transactional;
@@ -10,7 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Singleton
-public class CheckRestaurantValidatedTask implements Handler<String> {
+public class CheckRestaurantValidatedTask extends AbstractOrderTask {
 
   private final OrderRepository orderRepository;
 
@@ -31,10 +30,5 @@ public class CheckRestaurantValidatedTask implements Handler<String> {
     //TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
 
     return new Finish.Failed();
-  }
-
-  @Override
-  public Class<String> dataClazz() {
-    return String.class;
   }
 }

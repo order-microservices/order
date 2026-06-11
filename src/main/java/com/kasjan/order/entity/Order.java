@@ -12,5 +12,7 @@ public class Order {
   private Double amount;
   private String currency;
   private String restaurantId;
+  private String orderCourierId;
+  private int timesCourierAssigned;
   private Instant createdAt;
 }
