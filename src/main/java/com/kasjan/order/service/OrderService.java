@@ -8,6 +8,7 @@ import com.kasjan.order.model.OrderDto;
 import com.kasjan.order.repository.OrderAndOrderStatusRepository;
 import com.kasjan.order.repository.OrderCourierRepository;
 import com.kasjan.order.repository.OrderRepository;
+import com.kasjan.order.task.OrderTask;
 import com.kasjan.order.task.Tasks;
 import com.kasyan.common.Headers;
 import com.kasyan.common.commands.ValidatePaymentCommand;
@@ -18,6 +19,7 @@ import com.kasyan.common.event.PaymentValidatedEvent;
 import com.kasyan.common.event.RestaurantCheckFailedEvent;
 import com.kasyan.common.event.RestaurantCheckedEvent;
 import com.kasyan.common.model.OrderStatus;
+import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import java.time.Clock;
 import java.time.Duration;
@@ -42,7 +44,8 @@ public class OrderService {
       final Clock clock,
       final Scheduler scheduler,
       final KafkaProducer kafkaProducer,
-      final OrderCourierRepository orderCourierRepository) {
+      final OrderCourierRepository orderCourierRepository
+  ) {
     this.orderRepository = orderRepository;
     this.orderAndOrderStatusRepository = orderAndOrderStatusRepository;
     this.clock = clock;
@@ -51,6 +54,7 @@ public class OrderService {
     this.orderCourierRepository = orderCourierRepository;
   }
 
+  @Transactional
   public OrderDto create(final OrderDto orderDto) {
     // TODO: validate
     // TODO: save into DB
@@ -59,35 +63,47 @@ public class OrderService {
     final String id = UUID.randomUUID().toString();
     log.info("New order with id {}", id);
     order.setId(id);
-    order.setUserId(orderDto.getUserId());
+    order.setUserId(orderDto.userId());
     order.setStatus(OrderStatus.NEW);
-    order.setAmount(orderDto.getAmount());
-    order.setCurrency(orderDto.getCurrency());
-    order.setRestaurantId(orderDto.getRestaurantId());
+    order.setAmount(orderDto.amount());
+    order.setCurrency(orderDto.currency());
+    order.setRestaurantId(orderDto.restaurantId());
     order.setCreatedAt(clock.instant());
     orderAndOrderStatusRepository.save(order);
 
     final var command = new ValidatePaymentCommand(
         id,
-        orderDto.getUserId(),
+        orderDto.userId(),
         order.getAmount()
     );
     // TODO: SagaCommandPublisher
     kafkaProducer.sendPaymentCommand(command, MDC.get(Headers.X_RAY_ID)); // TODO: send create order command ?
-    orderDto.setId(id);
-    orderDto.setStatus(OrderStatus.NEW);
     scheduleCheckPaymentAuthorizedTask(order.getId());
 
-    return orderDto;
+    return new OrderDto(
+        id,
+        OrderStatus.NEW,
+        orderDto.amount(),
+        orderDto.currency(),
+        orderDto.userId(),
+        orderDto.restaurantId(),
+        orderDto.dishId(),
+        orderDto.deliveryTime(),
+        orderDto.coordinate()
+    );
   }
 
   private void scheduleCheckPaymentAuthorizedTask(final String orderId) {
     scheduler.schedule(
         Tasks.CHECK_ORDER_PAYMENT_AUTHORIZED,
         orderId,
-        orderId,
+        orderTask(orderId),
         Duration.ofSeconds(30)
     );
+  }
+
+  private OrderTask orderTask(final String orderId) {
+    return new OrderTask(orderId, MDC.get(Headers.X_RAY_ID));
   }
 
   public boolean onPaymentValidated(final PaymentValidatedEvent event, final Order order) {
@@ -228,7 +244,7 @@ public class OrderService {
       scheduler.schedule(
           Tasks.CHECK_ORDER_DELIVERED,
           orderId,
-          orderId,
+          orderTask(orderId),
           Duration.ofMinutes(60)
       );
 

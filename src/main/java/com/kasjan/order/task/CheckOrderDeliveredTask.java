@@ -26,21 +26,26 @@ public class CheckOrderDeliveredTask extends AbstractOrderTask {
 
   @Override
   @Transactional(readOnly = true)
-  public Finish handle(final Context<String> context) {
-    final var orderId = context.getData();
-    final var orderOpt = orderRepository.findByIdForUpdate(orderId);
-    if (orderOpt.isEmpty()) {
-      return new Finish.Success();
-    }
-    final var order = orderOpt.get();
-    if (order.getStatus().isTerminal()) {
-      log.info("Order {} finished with status {}", orderId, order.getStatus());
-      return new Finish.Success();
-    }
-    commandProducerService.sendCommand(
-        new CancelOrderCommand(orderId, "Order was not delivered")
-    );
+  public Finish handle(final Context<OrderTask> context) {
+    try {
+      final var data = start(context);
+      final var orderId = data.getOrderId();
+      final var orderOpt = orderRepository.findByIdForUpdate(orderId);
+      if (orderOpt.isEmpty()) {
+        return new Finish.Success();
+      }
+      final var order = orderOpt.get();
+      if (order.getStatus().isTerminal()) {
+        log.info("Order {} finished with status {}", orderId, order.getStatus());
+        return new Finish.Success();
+      }
+      commandProducerService.sendCommand(
+          new CancelOrderCommand(orderId, "Order was not delivered")
+      );
 
-    return new Finish.Success();
+      return new Finish.Success();
+    } finally {
+      finish();
+    }
   }
 }

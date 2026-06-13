@@ -3,6 +3,7 @@ package com.kasjan.order.saga;
 import com.kasjan.Scheduler;
 import com.kasjan.order.entity.Order;
 import com.kasjan.order.kafka.KafkaProducer;
+import com.kasjan.order.task.OrderTask;
 import com.kasjan.order.task.Tasks;
 import com.kasyan.common.Headers;
 import com.kasyan.common.commands.AssignCourierCommand;
@@ -36,7 +37,7 @@ public class SagaCommandPublisher {
     scheduler.schedule(
         Tasks.CHECK_ORDER_CANCELLED,
         orderId,
-        orderId,
+        orderTask(orderId),
         Duration.ofMinutes(10)
     );
   }
@@ -53,7 +54,7 @@ public class SagaCommandPublisher {
     scheduler.schedule(
         Tasks.CHECK_RESTAURANT_VALIDATED,
         orderId,
-        orderId,
+        orderTask(orderId),
         Duration.ofMinutes(5)
     );
   }
@@ -66,7 +67,7 @@ public class SagaCommandPublisher {
     scheduler.schedule(
         Tasks.CHECK_ORDER_PAYMENT_VOIDED,
         orderId,
-        orderId,
+        orderTask(orderId),
         Duration.ofSeconds(30)
     );
   }
@@ -79,7 +80,7 @@ public class SagaCommandPublisher {
     scheduler.schedule(
         Tasks.CHECK_COURIER_UNASSIGNED,
         orderId,
-        orderId,
+        orderTask(orderId),
         Duration.ofMinutes(1)
     );
   }
@@ -90,8 +91,12 @@ public class SagaCommandPublisher {
     scheduler.schedule(
         Tasks.CHECK_COURIER_ASSIGNED,
         order.getId(),
-        order.getId(),
+        orderTask(order.getId()),
         Duration.ofMinutes(1)
     );
+  }
+
+  private OrderTask orderTask(final String orderId) {
+    return new OrderTask(orderId, MDC.get(Headers.X_RAY_ID));
   }
 }

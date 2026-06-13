@@ -1,7 +1,6 @@
 package com.kasjan.order.task;
 
 import com.kasjan.flow.Finish;
-import com.kasjan.flow.Handler;
 import com.kasjan.model.Context;
 import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.order.service.KafkaCommandProducerService;
@@ -13,7 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Singleton
-public class CheckRestaurantValidatedTask implements Handler<CheckRestaurantValidatedTask.Data> {
+public class CheckRestaurantValidatedTask extends AbstractOrderTask {
 
   private final OrderRepository orderRepository;
   private final KafkaCommandProducerService commandProducerService;
@@ -28,40 +27,28 @@ public class CheckRestaurantValidatedTask implements Handler<CheckRestaurantVali
 
   @Override
   @Transactional
-  public Finish handle(final Context<Data> context) {
-    final var data = context.getData();
-    final var restaurantId = data.restaurantId();
-    final var orderId = data.orderId();
-    final var orderOpt = orderRepository.findByIdForUpdate(orderId);
-    if (orderOpt.isEmpty()) {
-      log.warn("Order not found by id: {}", orderId);
-      return new Finish.Success();
-    }
-    final var order = orderOpt.get();
-    if (order.getStatus().isTerminal()) {
-      log.info("Order {} finished with status {}", order.getId(), order.getStatus());
-      return new Finish.Success();
-    }
-    if (order.getStatus() == OrderStatus.RESTAURANT_CHECKED) {
-      if (restaurantId.equals(order.getRestaurantId())) {
-        // cancel order
+  public Finish handle(final Context<OrderTask> context) {
+    try {
+      final var data = start(context);
+      final var orderId = data.getOrderId();
+      final var orderOpt = orderRepository.findByIdForUpdate(orderId);
+      if (orderOpt.isEmpty()) {
+        log.warn("Order not found by id: {}", orderId);
+        return new Finish.Success();
+      }
+      final var order = orderOpt.get();
+      if (order.getStatus().isTerminal()) {
+        log.info("Order {} finished with status {}", order.getId(), order.getStatus());
+        return new Finish.Success();
+      }
+      if (order.getStatus() == OrderStatus.PAYMENT_AUTHORIZED) {
         log.info("Canceling order since restaurant didn't validate it");
         commandProducerService.sendCommand(new CancelOrderCommand(orderId, "Restaurant didn't validate order"));
-      } else {
-        log.info("Restaurant changed. Ignoring");
       }
+
+      return new Finish.Success();
+    } finally {
+      finish();
     }
-
-    //TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
-
-    return new Finish.Failed();
-  }
-
-  @Override
-  public Class<Data> dataClazz() {
-    return Data.class;
-  }
-
-  public record Data(String orderId, String restaurantId) {
   }
 }

@@ -17,9 +17,11 @@
     <properties>
         <java.version>21</java.version>
         <jdk.version>21</jdk.version>
+        <maven.compiler.release>21</maven.compiler.release>
         <exec.mainClass>com.kasjan.order.OrderApplication</exec.mainClass>
         <postgresql.version>42.3.8</postgresql.version>
         <lombok.version>1.18.38</lombok.version>
+        <micronaut.serde.version>2.15.1</micronaut.serde.version>
     </properties>
 
     <dependencies>
@@ -116,6 +118,16 @@
                             <groupId>org.projectlombok</groupId>
                             <artifactId>lombok</artifactId>
                             <version>${lombok.version}</version>
+                        </path>
+                        <path>
+                            <groupId>io.micronaut</groupId>
+                            <artifactId>micronaut-inject-java</artifactId>
+                            <version>4.9.4</version>
+                        </path>
+                        <path>
+                            <groupId>io.micronaut.serde</groupId>
+                            <artifactId>micronaut-serde-processor</artifactId>
+                            <version>${micronaut.serde.version}</version>
                         </path>
                     </annotationProcessorPaths>
                 </configuration>

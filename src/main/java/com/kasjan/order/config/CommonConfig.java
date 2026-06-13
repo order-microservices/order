@@ -2,10 +2,12 @@ package com.kasjan.order.config;
 
 import com.kasjan.Scheduler;
 import com.kasjan.order.task.CheckCourierAssignedTask;
+import com.kasjan.order.task.CheckCourierUnassignedTask;
 import com.kasjan.order.task.CheckCourierTookOrderTask;
 import com.kasjan.order.task.CheckOrderCancelledTask;
 import com.kasjan.order.task.CheckOrderDeliveredTask;
 import com.kasjan.order.task.CheckOrderPaymentAuthorizedTask;
+import com.kasjan.order.task.CheckOrderPaymentVoidedTask;
 import com.kasjan.order.task.CheckRestaurantValidatedTask;
 import com.kasjan.order.task.Tasks;
 import io.micronaut.context.annotation.Bean;
@@ -33,9 +35,11 @@ public class CommonConfig {
       final CheckOrderPaymentAuthorizedTask checkOrderPaymentAuthorizedTask,
       final CheckRestaurantValidatedTask checkRestaurantValidatedTask,
       final CheckCourierAssignedTask checkCourierAssignedTask,
+      final CheckCourierUnassignedTask checkCourierUnassignedTask,
       final CheckCourierTookOrderTask checkCourierTookOrderTask,
       final CheckOrderDeliveredTask checkOrderDeliveredTask,
-      final CheckOrderCancelledTask checkOrderCancelledTask
+      final CheckOrderCancelledTask checkOrderCancelledTask,
+      final CheckOrderPaymentVoidedTask checkOrderPaymentVoidedTask
   ) {
     final var builder = new Scheduler.Builder();
     return builder.connectionOperations(connectionOperations)
@@ -43,9 +47,11 @@ public class CommonConfig {
         .task(Tasks.CHECK_ORDER_PAYMENT_AUTHORIZED, checkOrderPaymentAuthorizedTask)
         .task(Tasks.CHECK_RESTAURANT_VALIDATED, checkRestaurantValidatedTask)
         .task(Tasks.CHECK_COURIER_ASSIGNED, checkCourierAssignedTask)
+        .task(Tasks.CHECK_COURIER_UNASSIGNED, checkCourierUnassignedTask)
         .task(Tasks.CHECK_COURIER_TOOK_ORDER, checkCourierTookOrderTask)
         .task(Tasks.CHECK_ORDER_DELIVERED, checkOrderDeliveredTask)
         .task(Tasks.CHECK_ORDER_CANCELLED, checkOrderCancelledTask)
+        .task(Tasks.CHECK_ORDER_PAYMENT_VOIDED, checkOrderPaymentVoidedTask)
         .build();
   }
 

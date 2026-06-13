@@ -32,10 +32,11 @@ public class CheckOrderPaymentAuthorizedTask extends AbstractOrderTask {
   }
 
   @Override
-  @Transactional(readOnly = true)
-  public Finish handle(final Context<String> context) {
+  @Transactional
+  public Finish handle(final Context<OrderTask> context) {
     try {
-      final var orderId = context.getData();
+      final var data = start(context);
+      final var orderId = data.getOrderId();
       final var orderOpt = orderRepository.findByIdForUpdate(orderId);
       if (orderOpt.isEmpty()) {
         log.warn("Order not found by id: {}", orderId);
@@ -61,6 +62,8 @@ public class CheckOrderPaymentAuthorizedTask extends AbstractOrderTask {
       log.error("Failed to check order payment authorization", e);
       //TransactionAspectSupport.currentTransactionStatus().setRollbackOnly(); TODO: ?
       return new Finish.Failed();
+    } finally {
+      finish();
     }
   }
 }

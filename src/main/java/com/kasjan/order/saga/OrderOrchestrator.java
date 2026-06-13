@@ -5,7 +5,9 @@ import com.kasjan.order.entity.Order;
 import com.kasjan.order.repository.OrderCourierRepository;
 import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.order.service.OrderService;
+import com.kasjan.order.task.OrderTask;
 import com.kasjan.order.task.Tasks;
+import com.kasyan.common.Headers;
 import com.kasyan.common.commands.CancelOrderCommand;
 import com.kasyan.common.commands.GeneralOrderCommand;
 import com.kasyan.common.event.CourierAssignedEvent;
@@ -20,6 +22,7 @@ import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 
 @Slf4j
 @Singleton
@@ -49,11 +52,8 @@ public class OrderOrchestrator {
   }
 
   @Transactional
-  public void handleOrderCommand(final GeneralOrderCommand command) {
-    switch (command.getType()) {
-      case CANCEL_ORDER -> handleCancelOrderCommand((CancelOrderCommand) command);
-      default -> throw new IllegalStateException("Unknown command: " + command.getType());
-    }
+  public void handleOrderCommand(final CancelOrderCommand command) {
+    handleCancelOrderCommand(command);
   }
 
   @Transactional
@@ -135,7 +135,7 @@ public class OrderOrchestrator {
     scheduler.schedule(
         Tasks.CHECK_COURIER_TOOK_ORDER,
         orderId,
-        orderId,
+        orderTask(orderId),
         Duration.ofMinutes(10)
     );
   }
@@ -168,9 +168,13 @@ public class OrderOrchestrator {
     scheduler.schedule(
         Tasks.CHECK_ORDER_DELIVERED,
         orderId,
-        orderId,
+        orderTask(orderId),
         Duration.ofMinutes(60)
     );
+  }
+
+  private OrderTask orderTask(final String orderId) {
+    return new OrderTask(orderId, MDC.get(Headers.X_RAY_ID));
   }
 
   private void handleOrderDelivered(final Order order) {
@@ -192,6 +196,7 @@ public class OrderOrchestrator {
 
   private void handleCancelOrderCommand(final CancelOrderCommand command) {
     final var orderId = command.getOrderId();
+    log.info("Canceling order {}. Reason: {}", orderId, command.getReason());
     final Order order = findOrder(orderId);
     final var status = order.getStatus();
 

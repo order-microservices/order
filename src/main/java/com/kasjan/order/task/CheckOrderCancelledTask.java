@@ -7,7 +7,12 @@ import jakarta.inject.Singleton;
 @Singleton
 public class CheckOrderCancelledTask extends AbstractOrderTask {
   @Override
-  public Finish handle(final Context<String> context) {
-    return null;
+  public Finish handle(final Context<OrderTask> context) {
+    try {
+      start(context);
+      return new Finish.Success();
+    } finally {
+      finish();
+    }
   }
 }
