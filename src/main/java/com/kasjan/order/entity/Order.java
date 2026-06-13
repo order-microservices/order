@@ -14,5 +14,6 @@ public class Order {
   private String restaurantId;
   private String orderCourierId;
   private int timesCourierAssigned;
+  private boolean isCanceling;
   private Instant createdAt;
 }

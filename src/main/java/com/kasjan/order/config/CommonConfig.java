@@ -1,7 +1,10 @@
 package com.kasjan.order.config;
 
 import com.kasjan.Scheduler;
+import com.kasjan.order.task.CheckCourierAssignedTask;
 import com.kasjan.order.task.CheckCourierTookOrderTask;
+import com.kasjan.order.task.CheckOrderCancelledTask;
+import com.kasjan.order.task.CheckOrderDeliveredTask;
 import com.kasjan.order.task.CheckOrderPaymentAuthorizedTask;
 import com.kasjan.order.task.CheckRestaurantValidatedTask;
 import com.kasjan.order.task.Tasks;
@@ -29,14 +32,20 @@ public class CommonConfig {
       final ConnectionOperations<Connection> connectionOperations,
       final CheckOrderPaymentAuthorizedTask checkOrderPaymentAuthorizedTask,
       final CheckRestaurantValidatedTask checkRestaurantValidatedTask,
-      final CheckCourierTookOrderTask checkCourierTookOrderTask
+      final CheckCourierAssignedTask checkCourierAssignedTask,
+      final CheckCourierTookOrderTask checkCourierTookOrderTask,
+      final CheckOrderDeliveredTask checkOrderDeliveredTask,
+      final CheckOrderCancelledTask checkOrderCancelledTask
   ) {
     final var builder = new Scheduler.Builder();
     return builder.connectionOperations(connectionOperations)
         .executor(Executors.newCachedThreadPool())
         .task(Tasks.CHECK_ORDER_PAYMENT_AUTHORIZED, checkOrderPaymentAuthorizedTask)
         .task(Tasks.CHECK_RESTAURANT_VALIDATED, checkRestaurantValidatedTask)
+        .task(Tasks.CHECK_COURIER_ASSIGNED, checkCourierAssignedTask)
         .task(Tasks.CHECK_COURIER_TOOK_ORDER, checkCourierTookOrderTask)
+        .task(Tasks.CHECK_ORDER_DELIVERED, checkOrderDeliveredTask)
+        .task(Tasks.CHECK_ORDER_CANCELLED, checkOrderCancelledTask)
         .build();
   }
 

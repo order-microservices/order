@@ -7,7 +7,7 @@ import jakarta.inject.Singleton;
 import org.slf4j.MDC;
 
 @Singleton
-public class KafkaCommandProducerService {
+public class KafkaCommandProducerService { // TODO: remove and only kafka producer ?
 
   private final KafkaProducer kafkaProducer;
 
@@ -15,18 +15,18 @@ public class KafkaCommandProducerService {
     this.kafkaProducer = kafkaProducer;
   }
 
-  public void sendCommand(final GeneralOrderCommand command) {
+  public void sendCommand(final GeneralOrderCommand command) { // TODO: order command! rename
     final var rayId = MDC.get(Headers.X_RAY_ID);
     switch (command.getType()) {
       case VALIDATE_PAYMENT:
-        kafkaProducer.sendPayment(command, rayId);
+        kafkaProducer.sendPaymentCommand(command, rayId);
         break;
       case CHECK_RESTAURANT_AVAILABILITY:
-        kafkaProducer.sendRestaurant(command, rayId);
+        kafkaProducer.sendRestaurantCommand(command, rayId);
         break;
       case ASSIGN_COURIER:
       case UNASSIGN_COURIER:
-        kafkaProducer.sendCourier(command, rayId);
+        kafkaProducer.sendCourierCommand(command, rayId);
         break;
       default:
         throw new IllegalArgumentException("Unsupported command type: " + command.getType());

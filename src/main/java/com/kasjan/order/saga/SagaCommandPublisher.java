@@ -1,0 +1,97 @@
+package com.kasjan.order.saga;
+
+import com.kasjan.Scheduler;
+import com.kasjan.order.entity.Order;
+import com.kasjan.order.kafka.KafkaProducer;
+import com.kasjan.order.task.Tasks;
+import com.kasyan.common.Headers;
+import com.kasyan.common.commands.AssignCourierCommand;
+import com.kasyan.common.commands.CancelOrderCommand;
+import com.kasyan.common.commands.CheckRestaurantAvailabilityCommand;
+import com.kasyan.common.commands.UnassingCourierCommand;
+import com.kasyan.common.commands.VoidPaymentCommand;
+import jakarta.inject.Singleton;
+import java.time.Duration;
+import java.util.List;
+import org.slf4j.MDC;
+
+@Singleton
+public class SagaCommandPublisher {
+  private final Scheduler scheduler;
+  private final KafkaProducer kafkaProducer;
+
+  public SagaCommandPublisher(final Scheduler scheduler, final KafkaProducer kafkaProducer) {
+    this.scheduler = scheduler;
+    this.kafkaProducer = kafkaProducer;
+  }
+
+  public void cancelOrder(final String orderId, final String reason) {
+    kafkaProducer.sendPaymentCommand(
+        new VoidPaymentCommand(orderId),
+        MDC.get(Headers.X_RAY_ID)
+    );
+    kafkaProducer.sendOrderCommand(
+        new CancelOrderCommand(orderId, reason), MDC.get(Headers.X_RAY_ID)
+    );
+    scheduler.schedule(
+        Tasks.CHECK_ORDER_CANCELLED,
+        orderId,
+        orderId,
+        Duration.ofMinutes(10)
+    );
+  }
+
+  public void checkRestaurant(final Order order) {
+    final var orderId = order.getId();
+    final var command = new CheckRestaurantAvailabilityCommand(
+        orderId,
+        order.getUserId(),
+        order.getRestaurantId(),
+        List.of()// TODO: dishes
+    );
+    kafkaProducer.sendRestaurantCommand(command, MDC.get(Headers.X_RAY_ID));
+    scheduler.schedule(
+        Tasks.CHECK_RESTAURANT_VALIDATED,
+        orderId,
+        orderId,
+        Duration.ofMinutes(5)
+    );
+  }
+
+  public void voidPayment(final String orderId) {
+    kafkaProducer.sendPaymentCommand(
+        new VoidPaymentCommand(orderId),
+        MDC.get(Headers.X_RAY_ID)
+    );
+    scheduler.schedule(
+        Tasks.CHECK_ORDER_PAYMENT_VOIDED,
+        orderId,
+        orderId,
+        Duration.ofSeconds(30)
+    );
+  }
+
+  public void unassignCourier(final String orderId, final String courierId) {
+    kafkaProducer.sendCourierCommand(
+        new UnassingCourierCommand(orderId, courierId),
+        MDC.get(Headers.X_RAY_ID)
+    );
+    scheduler.schedule(
+        Tasks.CHECK_COURIER_UNASSIGNED,
+        orderId,
+        orderId,
+        Duration.ofMinutes(1)
+    );
+  }
+
+  public void findCourier(final Order order) {
+    final var findCourierCommand = new AssignCourierCommand(order.getId(), order.getUserId(), order.getRestaurantId(), null);
+    kafkaProducer.sendCourierCommand(findCourierCommand, MDC.get(Headers.X_RAY_ID));
+    scheduler.schedule(
+        Tasks.CHECK_COURIER_ASSIGNED,
+        order.getId(),
+        order.getId(),
+        Duration.ofMinutes(1)
+    );
+  }
+}

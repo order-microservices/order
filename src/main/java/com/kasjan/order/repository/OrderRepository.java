@@ -42,6 +42,10 @@ public class OrderRepository {
     );
   }
 
+  public Order mustFindByIdForUpdate(final String id) {
+    return findByIdForUpdate(id).orElseThrow();
+  }
+
   public void updateStatus(final String id, final OrderStatus status) {
     jdbcOperations.prepareStatement(
         "UPDATE orders SET status=? WHERE id=?",
@@ -96,6 +100,17 @@ public class OrderRepository {
         stmt -> {
           stmt.setString(1, OrderStatus.COURIER_UNASSIGNED.name());
           stmt.setString(2, orderId);
+          stmt.executeUpdate();
+          return null;
+        }
+    );
+  }
+
+  public void canceling(final String id) {
+    jdbcOperations.prepareStatement(
+        "UPDATE orders SET is_cancelling='true' WHERE id = ?",
+        stmt -> {
+          stmt.setString(1, id);
           stmt.executeUpdate();
           return null;
         }

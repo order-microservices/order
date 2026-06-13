@@ -11,16 +11,16 @@ import org.slf4j.MDC;
 
 @Slf4j
 @KafkaListener(groupId = "order")
-public class OrderSagaListener {
+public class OrderEventListener {
 
   private final OrderOrchestrator orderOrchestrator;
 
-  public OrderSagaListener(final OrderOrchestrator orderOrchestrator) {
+  public OrderEventListener(final OrderOrchestrator orderOrchestrator) {
     this.orderOrchestrator = orderOrchestrator;
   }
 
-  @Topic(Topics.ORDER_SAGA_TOPIC)
-  public void listenPayments(final GeneralOrderEvent event, @Header(Headers.X_RAY_ID) final String rayId) {
+  @Topic(Topics.ORDER_EVENT)
+  public void listen(final GeneralOrderEvent event, @Header(Headers.X_RAY_ID) final String rayId) {
     MDC.put(Headers.X_RAY_ID, rayId);
     try {
       orderOrchestrator.handleOrderEvent(event);

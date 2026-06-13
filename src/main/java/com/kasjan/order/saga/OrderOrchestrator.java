@@ -2,205 +2,222 @@ package com.kasjan.order.saga;
 
 import com.kasjan.Scheduler;
 import com.kasjan.order.entity.Order;
-import com.kasjan.order.entity.OrderCourier;
-import com.kasjan.order.entity.OrderStatusChain;
 import com.kasjan.order.repository.OrderCourierRepository;
-import com.kasjan.order.repository.OrderDishRepository;
 import com.kasjan.order.repository.OrderRepository;
-import com.kasjan.order.repository.OrderStatusChainRepository;
-import com.kasjan.order.service.KafkaCommandProducerService;
+import com.kasjan.order.service.OrderService;
 import com.kasjan.order.task.Tasks;
-import com.kasyan.common.commands.CheckRestaurantAvailabilityCommand;
-import com.kasyan.common.commands.FindCourierCommand;
+import com.kasyan.common.commands.CancelOrderCommand;
+import com.kasyan.common.commands.GeneralOrderCommand;
 import com.kasyan.common.event.CourierAssignedEvent;
+import com.kasyan.common.event.CourierTookOrderEvent;
+import com.kasyan.common.event.CourierUnassignedEvent;
 import com.kasyan.common.event.GeneralOrderEvent;
+import com.kasyan.common.event.PaymentValidatedEvent;
+import com.kasyan.common.event.RestaurantCheckFailedEvent;
+import com.kasyan.common.event.RestaurantCheckedEvent;
 import com.kasyan.common.model.OrderStatus;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
-import java.time.Clock;
 import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.MDC;
 
 @Slf4j
 @Singleton
 public class OrderOrchestrator {
 
-  private final KafkaCommandProducerService commandProducerService;
   private final OrderRepository orderRepository;
-  private final OrderStatusChainRepository orderStatusChainRepository;
-  private final OrderDishRepository orderDishRepository;
   private final OrderCourierRepository orderCourierRepository;
-  private final Clock clock;
+  private final OrderService orderService;
+  private final SagaCommandPublisher sagaCommandPublisher;
+  private final SagaEventPublisher sagaEventPublisher;
   private final Scheduler scheduler;
 
   public OrderOrchestrator(
-      final KafkaCommandProducerService commandProducerService,
       final OrderRepository orderRepository,
-      final OrderStatusChainRepository orderStatusChainRepository,
-      final OrderDishRepository orderDishRepository, final OrderCourierRepository orderCourierRepository,
-      final Clock clock,
+      final OrderCourierRepository orderCourierRepository,
+      final OrderService orderService,
+      final SagaCommandPublisher sagaCommandPublisher,
+      final SagaEventPublisher sagaEventPublisher,
       final Scheduler scheduler
   ) {
-    this.commandProducerService = commandProducerService;
     this.orderRepository = orderRepository;
-    this.orderStatusChainRepository = orderStatusChainRepository;
-    this.orderDishRepository = orderDishRepository;
     this.orderCourierRepository = orderCourierRepository;
-    this.clock = clock;
+    this.orderService = orderService;
+    this.sagaCommandPublisher = sagaCommandPublisher;
+    this.sagaEventPublisher = sagaEventPublisher;
     this.scheduler = scheduler;
+  }
+
+  @Transactional
+  public void handleOrderCommand(final GeneralOrderCommand command) {
+    switch (command.getType()) {
+      case CANCEL_ORDER -> handleCancelOrderCommand((CancelOrderCommand) command);
+      default -> throw new IllegalStateException("Unknown command: " + command.getType());
+    }
   }
 
   @Transactional
   public void handleOrderEvent(final GeneralOrderEvent event) {
     final var type = event.getType();
     final var id = event.getId();
-    final var orderOpt = orderRepository.findByIdForUpdate(id);
-    if (orderOpt.isEmpty()) {
-      log.warn("Order not found by id: {}", id);
-      throw new IllegalStateException("Order not found by id: " + id);
-    }
-    final var order = orderOpt.get();
+    final var order = findOrder(id);
     switch (type) {
-      case PAYMENT_AUTHORIZED -> handlePaymentValidated(order);
+      case PAYMENT_AUTHORIZED -> handlePaymentValidated((PaymentValidatedEvent) event, order);
       case PAYMENT_VALIDATION_FAILED -> handlePaymentValidationFailed(order);
-      case RESTAURANT_AVAILABILITY_CHECKED -> handleRestaurantAvailabilityChecked(order);
-      // TODO: restaurant not available
-      case COURIER_ASSIGNED -> handleCourierAssigned(order, (CourierAssignedEvent) event);
-      case COURIER_UNASSIGNED -> handleCourierUnAssigned(order);
-      case COURIER_TOOK_ORDER -> {
-
-      }
-      // TODO: courier founded
-      // TODO: courier took delivery
-      // TODO: delivered
-      // TODO: cancelled_by_client
-      default -> {
-
-      }
+      case PAYMENT_VOIDED -> handlePaymentVoided(order);
+      case RESTAURANT_AVAILABILITY_CHECKED -> handleRestaurantAvailabilityChecked((RestaurantCheckedEvent) event, order);
+      case RESTAURANT_AVAILABILITY_CHECK_FAILED -> handleRestaurantAvailabilityFailed(
+          (RestaurantCheckFailedEvent) event,
+          order
+      );
+      case COURIER_ASSIGNED -> handleCourierAssigned((CourierAssignedEvent) event, order);
+      case COURIER_UNASSIGNED -> handleCourierUnassigned((CourierUnassignedEvent) event, order);
+      case COURIER_TOOK_ORDER -> handleCourierTookDelivery((CourierTookOrderEvent) event, order);
+      case ORDER_DELIVERED -> handleOrderDelivered(order);
+      default -> throw new IllegalStateException("Unknown event: " + type);
     }
   }
 
-  private void handlePaymentValidated(final Order order) {
-    final var id = order.getId();
-    log.info("Payment for order {} has been validated", id);
-    if (isTerminalOrManualReview(order)) {
+  private Order findOrder(final String orderId) {
+    final var orderOpt = orderRepository.findByIdForUpdate(orderId);
+    if (orderOpt.isEmpty()) {
+      log.warn("Order not found by id: {}", orderId);
+      throw new IllegalStateException("Order not found by id: " + orderId);
+    }
+    return orderOpt.get();
+  }
+
+  private void handlePaymentValidated(final PaymentValidatedEvent event, final Order order) {
+    final var isCanBeMoved = orderService.onPaymentValidated(event, order);
+
+    if (!isCanBeMoved) {
       return;
     }
-    saveOrderStatus(order, OrderStatus.PAYMENT_AUTHORIZED);
-    final var orderDishes = orderDishRepository.findByOrderId(order.getId());
 
-    final var command = new CheckRestaurantAvailabilityCommand(
-        id,
-        order.getUserId(),
-        order.getRestaurantId(),
-        orderDishes.stream()
-            .map(d -> new CheckRestaurantAvailabilityCommand.Dish(d.getDishId(), d.getQuantity()))
-            .toList()
-    );
-    commandProducerService.sendCommand(command);
-    scheduler.schedule(
-        Tasks.CHECK_RESTAURANT_VALIDATED,
-        id,
-        id,
-        Duration.ofMinutes(5)
-    );
+    sagaCommandPublisher.checkRestaurant(order);
   }
 
   private void handlePaymentValidationFailed(final Order order) {
-    log.info("Payment for order {} has been failed", order.getId());
-
-    if (order.getStatus() == OrderStatus.PAYMENT_AUTHORIZED) {
-      log.info("Order {} already has status PAYMENT_AUTHORIZED", order.getId());
-      return;
+    final var isCanBeMoved = orderService.onPaymentAuthorizationFailed(order);
+    if (isCanBeMoved) {
+      sagaCommandPublisher.cancelOrder(order.getId(), "Payment validation failed");
     }
-
-    if (order.getStatus() == OrderStatus.PAYMENT_AUTHORIZATION_FAILED) {
-      log.info("Order {} already has status PAYMENT_AUTHORIZATION_FAILED", order.getId());
-      return;
-    }
-
-    saveOrderStatus(order, OrderStatus.PAYMENT_AUTHORIZATION_FAILED);
   }
 
-  private void handleRestaurantAvailabilityChecked(final Order order) {
-    final var id = order.getId();
-    log.info("Order {} validated in restaurant {}", id, order.getRestaurantId());
-    saveOrderStatus(order, OrderStatus.RESTAURANT_CHECKED);
-
-    final var findCourierCommand = new FindCourierCommand(id, order.getUserId(), order.getRestaurantId(), null);
-    commandProducerService.sendCommand(findCourierCommand);
-  }
-
-  private void handleCourierAssigned(final Order order, final CourierAssignedEvent event) {
+  private void handleRestaurantAvailabilityChecked(final RestaurantCheckedEvent event, final Order order) {
     final var orderId = order.getId();
-    MDC.put("courierId", event.getCourierId());
-    log.info("Order {} assigned to courier {}", orderId, event.getCourierId());
-    if (isTerminalOrManualReview(order)) {
+    log.info("Order {} validated in restaurant {}", orderId, order.getRestaurantId());
+    final var isCanBeMoved = orderService.onRestaurantChecked(event, order);
+    if (!isCanBeMoved) {
       return;
     }
 
-    boolean isAlreadyAssigned = orderCourierRepository.findByOrderId(orderId)
-        .stream()
-        .anyMatch(oc -> oc.getCourierId().equals(event.getCourierId()) && oc.isAssigned());
+    sagaCommandPublisher.findCourier(order);
+  }
 
-    if (isAlreadyAssigned && (order.getStatus() == OrderStatus.COURIER_ASSIGNED || order.getStatus() == OrderStatus.COURIER_TOOK_DELIVERY)) {
-      log.info("Courier assigned. Ignoring");
+  private void handleRestaurantAvailabilityFailed(final RestaurantCheckFailedEvent event, final Order order) {
+    final var isCanBeMoved = orderService.onRestaurantCheckFailed(event, order);
+    if (!isCanBeMoved) {
       return;
     }
 
-    saveOrderStatus(order, OrderStatus.COURIER_ASSIGNED);
-    OrderCourier orderCourier = new OrderCourier();
-    orderCourier.setOrderId(orderId);
-    orderCourier.setCourierId(event.getCourierId());
-    orderCourier.setAssigned(true);
-    orderCourier.setCreatedAt(clock.instant());
+    sagaCommandPublisher.cancelOrder(order.getId(), "Restaurant is not available");
+  }
 
-    final var orderCourierId = orderCourierRepository.save(orderCourier);
-    orderRepository.assignCourier(orderId, orderCourierId);
+  private void handleCourierAssigned(final CourierAssignedEvent event, final Order order) {
+    final var orderId = event.getId();
+
+    final var isCanBeMoved = orderService.onCourierAssigned(event, order);
+    if (!isCanBeMoved) {
+      return;
+    }
+
     scheduler.schedule(
         Tasks.CHECK_COURIER_TOOK_ORDER,
-        orderCourierId,
-        orderCourierId,
+        orderId,
+        orderId,
         Duration.ofMinutes(10)
     );
   }
 
-  private void handleCourierUnAssigned(final Order order) {
+  private void handleCourierUnassigned(final CourierUnassignedEvent event, final Order order) {
     final var orderId = order.getId();
-    if (isTerminalOrManualReview(order)) {
+    final var isCanBeMoved = orderService.onUnassignedCourier(event, order);
+    if (!isCanBeMoved) {
+      return;
+    }
+
+    if (order.isCanceling()) {
+      log.info("Void payment for order {}", orderId);
+      sagaCommandPublisher.voidPayment(orderId);
       return;
     }
 
     log.info("Find new courier for order {}", orderId);
-    final var findCourierCommand = new FindCourierCommand(orderId, order.getUserId(), order.getRestaurantId(), null);
 
-    commandProducerService.sendCommand(findCourierCommand);
+    sagaCommandPublisher.findCourier(order);
   }
 
-  private void saveOrderStatus(final Order order, final OrderStatus status) {
-    order.setStatus(status);
-    orderRepository.updateStatus(order.getId(), status);
+  private void handleCourierTookDelivery(final CourierTookOrderEvent event, final Order order) {
+    final var orderId = event.getId();
+    final var isCanBeMoved = orderService.onCourierTookDelivery(event, order);
+    if (!isCanBeMoved) {
+      return;
+    }
 
-    final var chain = new OrderStatusChain();
-    chain.setOrderId(order.getId());
-    chain.setStatus(status);
-    chain.setCreatedAt(clock.instant());
-    orderStatusChainRepository.save(chain);
+    scheduler.schedule(
+        Tasks.CHECK_ORDER_DELIVERED,
+        orderId,
+        orderId,
+        Duration.ofMinutes(60)
+    );
   }
 
-  private boolean isTerminalOrManualReview(final Order order) {
-    final var orderId = order.getId();
+  private void handleOrderDelivered(final Order order) {
+    final var isCanBeMoved = orderService.onOrderDelivered(order);
+    if (isCanBeMoved) {
+      sagaEventPublisher.orderDelivered(order.getId());
+    }
+  }
+
+  private void handlePaymentVoided(final Order order) {
+    final var isCanBeMoved = orderService.onPaymentVoided(order);
+    if (!isCanBeMoved) {
+      return;
+    }
+
+    orderService.cancelOrder(order);
+    sagaEventPublisher.orderCanceled(order.getId());
+  }
+
+  private void handleCancelOrderCommand(final CancelOrderCommand command) {
+    final var orderId = command.getOrderId();
+    final Order order = findOrder(orderId);
     final var status = order.getStatus();
+
     if (status.isTerminal()) {
-      log.info("Order {} already has terminal status", orderId);
-      return true;
-    }
-    if (status == OrderStatus.COURIER_ASSIGNED) {
-      log.info("Courier already assigned to order {}", orderId);
-      return true;
+      log.info("Order {} already finished with status {}", orderId, status);
+      return;
     }
 
-    return false;
+    if (status.isCanNotBeCancelled()) {
+      log.info("Order {} can not be cancelled. Status: {}", orderId, status);
+      return;
+    }
+
+    if (status.isCanBeCancelledSilently()) {
+      orderService.cancelOrder(order);
+      return;
+    }
+
+    orderService.cancelingOrder(order);
+    if (status == OrderStatus.PAYMENT_AUTHORIZED || status == OrderStatus.COURIER_UNASSIGNED) {
+      sagaCommandPublisher.voidPayment(orderId);
+    } else if (status == OrderStatus.COURIER_ASSIGNED) {
+      final var orderCourier = orderCourierRepository.findById(order.getOrderCourierId());
+      sagaCommandPublisher.unassignCourier(orderId, orderCourier.getCourierId());
+    } else {
+      orderService.manualReview(order);
+    }
   }
 }

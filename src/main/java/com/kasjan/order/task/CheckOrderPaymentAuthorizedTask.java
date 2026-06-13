@@ -2,36 +2,37 @@ package com.kasjan.order.task;
 
 import com.kasjan.flow.Finish;
 import com.kasjan.model.Context;
-import com.kasjan.order.entity.Order;
-import com.kasjan.order.entity.OrderStatusChain;
+import com.kasjan.order.kafka.KafkaProducer;
+import com.kasjan.order.repository.OrderAndOrderStatusRepository;
 import com.kasjan.order.repository.OrderRepository;
-import com.kasjan.order.repository.OrderStatusChainRepository;
+import com.kasyan.common.Headers;
+import com.kasyan.common.commands.CancelOrderCommand;
 import com.kasyan.common.model.OrderStatus;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
-import java.time.Clock;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 
 @Slf4j
 @Singleton
 public class CheckOrderPaymentAuthorizedTask extends AbstractOrderTask {
 
+  private final KafkaProducer kafkaProducer;
   private final OrderRepository orderRepository;
-  private final OrderStatusChainRepository orderStatusChainRepository;
-  private final Clock clock;
+  private final OrderAndOrderStatusRepository orderAndOrderStatusRepository;
 
   public CheckOrderPaymentAuthorizedTask(
       final OrderRepository orderRepository,
-      final OrderStatusChainRepository orderStatusChainRepository,
-      final Clock clock
+      final OrderAndOrderStatusRepository orderAndOrderStatusRepository,
+      final KafkaProducer kafkaProducer
   ) {
     this.orderRepository = orderRepository;
-    this.orderStatusChainRepository = orderStatusChainRepository;
-    this.clock = clock;
+    this.orderAndOrderStatusRepository = orderAndOrderStatusRepository;
+    this.kafkaProducer = kafkaProducer;
   }
 
   @Override
-  @Transactional
+  @Transactional(readOnly = true)
   public Finish handle(final Context<String> context) {
     try {
       final var orderId = context.getData();
@@ -41,21 +42,18 @@ public class CheckOrderPaymentAuthorizedTask extends AbstractOrderTask {
         return new Finish.Success();
       }
       final var order = orderOpt.get();
-      final var orderStatusChains = orderStatusChainRepository.findAllByOrderId(orderId, order.getCreatedAt());
-      final var isPaymentAuthExists = orderStatusChains
-          .stream()
-          .anyMatch(chain -> chain.getStatus() == OrderStatus.PAYMENT_AUTHORIZED);
-      final var isManualReviewExists = orderStatusChains
-          .stream()
-          .anyMatch(chain -> chain.getStatus() == OrderStatus.MANUAL_REVIEW);
-
-      if (isManualReviewExists) {
-        log.info("Order {} already has status MANUAL_REVIEW", orderId);
+      if (order.getStatus().isTerminal()) {
+        log.info("Order {} finished with status {}", orderId, order.getStatus());
+        return new Finish.Success();
       }
+      final var isPaymentAuthExists = orderAndOrderStatusRepository.isChainExists(order, OrderStatus.PAYMENT_AUTHORIZED);
 
-      if (!isPaymentAuthExists && !isManualReviewExists) {
+      if (!isPaymentAuthExists) {
         log.info("Order {} not authorized", orderId);
-        setManualReview(order);
+        kafkaProducer.sendOrderCommand(
+            new CancelOrderCommand(orderId, "Order not authorized"), // TODO: reason enum
+            MDC.get(Headers.X_RAY_ID)
+        );
       }
 
       return new Finish.Success();
@@ -64,16 +62,5 @@ public class CheckOrderPaymentAuthorizedTask extends AbstractOrderTask {
       //TransactionAspectSupport.currentTransactionStatus().setRollbackOnly(); TODO: ?
       return new Finish.Failed();
     }
-  }
-
-  private void setManualReview(final Order order) {
-    order.setStatus(OrderStatus.MANUAL_REVIEW);
-    orderRepository.updateStatus(order.getId(), OrderStatus.MANUAL_REVIEW);
-
-    final var chain = new OrderStatusChain();
-    chain.setOrderId(order.getId());
-    chain.setStatus(OrderStatus.MANUAL_REVIEW);
-    chain.setCreatedAt(clock.instant());
-    orderStatusChainRepository.save(chain);
   }
 }

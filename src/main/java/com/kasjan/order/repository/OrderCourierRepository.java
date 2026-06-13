@@ -85,4 +85,18 @@ public class OrderCourierRepository {
     orderCourier.setCreatedAt(resultSet.getTimestamp("created_at").toInstant());
     return orderCourier;
   }
+
+  public OrderCourier findById(final String orderCourierId) {
+    return jdbcOperations.prepareStatement(
+        "SELECT * FROM order_courier WHERE id=?",
+        statement -> {
+          statement.setObject(1, UUID.fromString(orderCourierId));
+          final var resultSet = statement.executeQuery();
+          if (resultSet.next()) {
+            return mapOrderCourier(resultSet);
+          }
+          return null;
+        }
+    );
+  }
 }
