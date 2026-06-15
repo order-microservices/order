@@ -2,9 +2,9 @@ package com.kasjan.order.task;
 
 import com.kasjan.flow.Finish;
 import com.kasjan.model.Context;
+import com.kasjan.order.kafka.KafkaProducer;
 import com.kasjan.order.repository.OrderRepository;
-import com.kasjan.order.service.KafkaCommandProducerService;
-import com.kasyan.common.commands.CancelOrderCommand;
+import com.kasjan.common.commands.CancelOrderCommand;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
@@ -14,14 +14,14 @@ import lombok.extern.slf4j.Slf4j;
 public class CheckOrderDeliveredTask extends AbstractOrderTask {
 
   private final OrderRepository orderRepository;
-  private final KafkaCommandProducerService commandProducerService;
+  private final KafkaProducer kafkaProducer;
 
   public CheckOrderDeliveredTask(
       final OrderRepository orderRepository,
-      final KafkaCommandProducerService commandProducerService
+      final KafkaProducer kafkaProducer
   ) {
     this.orderRepository = orderRepository;
-    this.commandProducerService = commandProducerService;
+    this.kafkaProducer = kafkaProducer;
   }
 
   @Override
@@ -39,9 +39,7 @@ public class CheckOrderDeliveredTask extends AbstractOrderTask {
         log.info("Order {} finished with status {}", orderId, order.getStatus());
         return new Finish.Success();
       }
-      commandProducerService.sendCommand(
-          new CancelOrderCommand(orderId, "Order was not delivered")
-      );
+      kafkaProducer.sendOrderCommand(new CancelOrderCommand(orderId, "Order was not delivered"), data.getXRayId());
 
       return new Finish.Success();
     } finally {

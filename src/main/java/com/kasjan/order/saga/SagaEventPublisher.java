@@ -1,9 +1,9 @@
 package com.kasjan.order.saga;
 
 import com.kasjan.order.kafka.KafkaProducer;
-import com.kasyan.common.Headers;
-import com.kasyan.common.event.OrderCanceledEvent;
-import com.kasyan.common.event.OrderDeliveredEvent;
+import com.kasjan.common.Headers;
+import com.kasjan.common.event.OrderCanceledEvent;
+import com.kasjan.common.event.OrderDeliveredEvent;
 import jakarta.inject.Singleton;
 import org.slf4j.MDC;
 

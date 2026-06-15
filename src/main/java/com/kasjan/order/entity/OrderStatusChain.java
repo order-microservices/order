@@ -1,6 +1,6 @@
 package com.kasjan.order.entity;
 
-import com.kasyan.common.model.OrderStatus;
+import com.kasjan.common.model.OrderStatus;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.Data;

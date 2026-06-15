@@ -3,7 +3,7 @@ package com.kasjan.order.task;
 import com.kasjan.flow.Finish;
 import com.kasjan.model.Context;
 import com.kasjan.order.repository.OrderRepository;
-import com.kasyan.common.model.OrderStatus;
+import com.kasjan.common.model.OrderStatus;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
@@ -19,7 +19,7 @@ public class CheckOrderPaymentVoidedTask extends AbstractOrderTask {
   }
 
   @Override
-  @Transactional(readOnly = true)
+  @Transactional
   public Finish handle(final Context<OrderTask> context) {
     try {
       final var data = start(context);

@@ -3,22 +3,21 @@ package com.kasjan.order.service;
 import com.kasjan.Scheduler;
 import com.kasjan.order.entity.Order;
 import com.kasjan.order.entity.OrderCourier;
-import com.kasjan.order.kafka.KafkaProducer;
 import com.kasjan.order.model.OrderDto;
 import com.kasjan.order.repository.OrderAndOrderStatusRepository;
 import com.kasjan.order.repository.OrderCourierRepository;
 import com.kasjan.order.repository.OrderRepository;
+import com.kasjan.order.saga.SagaCommandPublisher;
 import com.kasjan.order.task.OrderTask;
 import com.kasjan.order.task.Tasks;
-import com.kasyan.common.Headers;
-import com.kasyan.common.commands.ValidatePaymentCommand;
-import com.kasyan.common.event.CourierAssignedEvent;
-import com.kasyan.common.event.CourierTookOrderEvent;
-import com.kasyan.common.event.CourierUnassignedEvent;
-import com.kasyan.common.event.PaymentValidatedEvent;
-import com.kasyan.common.event.RestaurantCheckFailedEvent;
-import com.kasyan.common.event.RestaurantCheckedEvent;
-import com.kasyan.common.model.OrderStatus;
+import com.kasjan.common.Headers;
+import com.kasjan.common.event.CourierAssignedEvent;
+import com.kasjan.common.event.CourierTookOrderEvent;
+import com.kasjan.common.event.CourierUnassignedEvent;
+import com.kasjan.common.event.PaymentValidatedEvent;
+import com.kasjan.common.event.RestaurantCheckFailedEvent;
+import com.kasjan.common.event.RestaurantCheckedEvent;
+import com.kasjan.common.model.OrderStatus;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import java.time.Clock;
@@ -35,7 +34,7 @@ public class OrderService {
   private final OrderAndOrderStatusRepository orderAndOrderStatusRepository;
   private final Clock clock;
   private final Scheduler scheduler;
-  private final KafkaProducer kafkaProducer;
+  private final SagaCommandPublisher sagaCommandPublisher;
   private final OrderCourierRepository orderCourierRepository;
 
   public OrderService(
@@ -43,14 +42,14 @@ public class OrderService {
       final OrderAndOrderStatusRepository orderAndOrderStatusRepository,
       final Clock clock,
       final Scheduler scheduler,
-      final KafkaProducer kafkaProducer,
+      final SagaCommandPublisher sagaCommandPublisher,
       final OrderCourierRepository orderCourierRepository
   ) {
     this.orderRepository = orderRepository;
     this.orderAndOrderStatusRepository = orderAndOrderStatusRepository;
     this.clock = clock;
     this.scheduler = scheduler;
-    this.kafkaProducer = kafkaProducer;
+    this.sagaCommandPublisher = sagaCommandPublisher;
     this.orderCourierRepository = orderCourierRepository;
   }
 
@@ -71,14 +70,7 @@ public class OrderService {
     order.setCreatedAt(clock.instant());
     orderAndOrderStatusRepository.save(order);
 
-    final var command = new ValidatePaymentCommand(
-        id,
-        orderDto.userId(),
-        order.getAmount()
-    );
-    // TODO: SagaCommandPublisher
-    kafkaProducer.sendPaymentCommand(command, MDC.get(Headers.X_RAY_ID)); // TODO: send create order command ?
-    scheduleCheckPaymentAuthorizedTask(order.getId());
+    sagaCommandPublisher.validatePayment(order);
 
     return new OrderDto(
         id,

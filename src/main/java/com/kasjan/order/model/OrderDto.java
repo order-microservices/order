@@ -1,7 +1,7 @@
 package com.kasjan.order.model;
 
-import com.kasyan.common.model.Coordinate;
-import com.kasyan.common.model.OrderStatus;
+import com.kasjan.common.model.Coordinate;
+import com.kasjan.common.model.OrderStatus;
 import io.micronaut.serde.annotation.Serdeable;
 import java.time.ZonedDateTime;
 

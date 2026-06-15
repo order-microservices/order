@@ -1,9 +1,9 @@
 package com.kasjan.order.kafka;
 
-import com.kasyan.common.Headers;
-import com.kasyan.common.Topics;
-import com.kasyan.common.commands.GeneralOrderCommand;
-import com.kasyan.common.event.GeneralOrderEvent;
+import com.kasjan.common.Headers;
+import com.kasjan.common.Topics;
+import com.kasjan.common.commands.GeneralOrderCommand;
+import com.kasjan.common.event.GeneralOrderEvent;
 import io.micronaut.configuration.kafka.annotation.KafkaClient;
 import io.micronaut.configuration.kafka.annotation.Topic;
 import io.micronaut.messaging.annotation.MessageHeader;

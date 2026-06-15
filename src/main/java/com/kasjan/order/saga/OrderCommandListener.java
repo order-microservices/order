@@ -1,33 +1,67 @@
 package com.kasjan.order.saga;
 
-import com.kasyan.common.Headers;
-import com.kasyan.common.Topics;
-import com.kasyan.common.commands.CancelOrderCommand;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.kasjan.common.Headers;
+import com.kasjan.common.Topics;
+import com.kasjan.common.commands.CancelOrderCommand;
+import com.kasjan.common.commands.CommandType;
 import io.micronaut.configuration.kafka.annotation.KafkaListener;
+import io.micronaut.configuration.kafka.annotation.OffsetStrategy;
 import io.micronaut.configuration.kafka.annotation.Topic;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.messaging.Acknowledgement;
 import io.micronaut.messaging.annotation.MessageHeader;
 import jakarta.inject.Singleton;
 import org.slf4j.MDC;
 
 @Singleton
-@KafkaListener(groupId = "order")
+@KafkaListener(groupId = "order", offsetStrategy = OffsetStrategy.DISABLED)
 public class OrderCommandListener {
 
+  private final ObjectMapper objectMapper;
   private final OrderOrchestrator orderOrchestrator;
 
-  public OrderCommandListener(final OrderOrchestrator orderOrchestrator) {
+  public OrderCommandListener(final OrderOrchestrator orderOrchestrator, final ObjectMapper objectMapper) {
+    this.objectMapper = objectMapper;
     this.orderOrchestrator = orderOrchestrator;
   }
 
   @Topic(Topics.ORDER_COMMAND)
-  public void listenCommands(final CancelOrderCommand command, @Nullable @MessageHeader(Headers.X_RAY_ID) final String rayId) {
+  public void listenCommands(
+      final byte[] payload,
+      @Nullable @MessageHeader(Headers.X_RAY_ID) final String rayId,
+      final Acknowledgement ack
+  ) throws Exception {
     try {
       putRayId(rayId);
-      orderOrchestrator.handleOrderCommand(command);
+      dispatch(payload);
+      ack.ack();
     } finally {
       MDC.clear();
     }
+  }
+
+  private void dispatch(final byte[] payload) throws Exception {
+    final var node = objectMapper.readTree(payload);
+    final var type = commandType(node);
+
+    switch (type) {
+      case CANCEL_ORDER -> orderOrchestrator.handleOrderCommand(toCommand(node, CancelOrderCommand.class));
+      default -> throw new IllegalStateException("Unknown order command: " + type);
+    }
+  }
+
+  private CommandType commandType(final JsonNode node) {
+    final var type = node.path("type").asText(null);
+    if (type == null) {
+      throw new IllegalArgumentException("Order command type is missing");
+    }
+    return CommandType.valueOf(type);
+  }
+
+  private <T> T toCommand(final JsonNode node, final Class<T> commandClass) throws Exception {
+    return objectMapper.treeToValue(node, commandClass);
   }
 
   private void putRayId(final String rayId) {

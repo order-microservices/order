@@ -1,10 +1,9 @@
 package com.kasjan.order.repository;
 
 import com.kasjan.order.entity.Order;
-import com.kasyan.common.model.OrderStatus;
+import com.kasjan.common.model.OrderStatus;
 import io.micronaut.data.jdbc.runtime.JdbcOperations;
 import jakarta.inject.Singleton;
-import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -33,6 +32,7 @@ public class OrderRepository {
             order.setRestaurantId(resultSet.getString("restaurant_id"));
             order.setOrderCourierId(resultSet.getString("order_courier_id"));
             order.setTimesCourierAssigned(resultSet.getInt("times_courier_assigned"));
+            order.setCanceling(resultSet.getBoolean("is_cancelling"));
             order.setCreatedAt(resultSet.getTimestamp("created_at").toInstant());
 
             return Optional.of(order);

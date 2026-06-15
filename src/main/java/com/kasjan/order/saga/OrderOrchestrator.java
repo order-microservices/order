@@ -7,17 +7,17 @@ import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.order.service.OrderService;
 import com.kasjan.order.task.OrderTask;
 import com.kasjan.order.task.Tasks;
-import com.kasyan.common.Headers;
-import com.kasyan.common.commands.CancelOrderCommand;
-import com.kasyan.common.commands.GeneralOrderCommand;
-import com.kasyan.common.event.CourierAssignedEvent;
-import com.kasyan.common.event.CourierTookOrderEvent;
-import com.kasyan.common.event.CourierUnassignedEvent;
-import com.kasyan.common.event.GeneralOrderEvent;
-import com.kasyan.common.event.PaymentValidatedEvent;
-import com.kasyan.common.event.RestaurantCheckFailedEvent;
-import com.kasyan.common.event.RestaurantCheckedEvent;
-import com.kasyan.common.model.OrderStatus;
+import com.kasjan.common.Headers;
+import com.kasjan.common.commands.CancelOrderCommand;
+import com.kasjan.common.commands.GeneralOrderCommand;
+import com.kasjan.common.event.CourierAssignedEvent;
+import com.kasjan.common.event.CourierTookOrderEvent;
+import com.kasjan.common.event.CourierUnassignedEvent;
+import com.kasjan.common.event.GeneralOrderEvent;
+import com.kasjan.common.event.PaymentValidatedEvent;
+import com.kasjan.common.event.RestaurantCheckFailedEvent;
+import com.kasjan.common.event.RestaurantCheckedEvent;
+import com.kasjan.common.model.OrderStatus;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import java.time.Duration;
@@ -52,8 +52,11 @@ public class OrderOrchestrator {
   }
 
   @Transactional
-  public void handleOrderCommand(final CancelOrderCommand command) {
-    handleCancelOrderCommand(command);
+  public void handleOrderCommand(final GeneralOrderCommand command) {
+    switch (command.getType()) {
+      case CANCEL_ORDER -> handleCancelOrderCommand((CancelOrderCommand) command);
+      default -> throw new IllegalStateException("Unknown command: " + command.getType());
+    }
   }
 
   @Transactional
@@ -73,6 +76,7 @@ public class OrderOrchestrator {
       case COURIER_ASSIGNED -> handleCourierAssigned((CourierAssignedEvent) event, order);
       case COURIER_UNASSIGNED -> handleCourierUnassigned((CourierUnassignedEvent) event, order);
       case COURIER_TOOK_ORDER -> handleCourierTookDelivery((CourierTookOrderEvent) event, order);
+      case ORDER_CANCELED -> log.info("Order {} canceled", id); // TODO: handler
       case ORDER_DELIVERED -> handleOrderDelivered(order);
       default -> throw new IllegalStateException("Unknown event: " + type);
     }

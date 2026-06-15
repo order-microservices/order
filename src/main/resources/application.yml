@@ -12,6 +12,12 @@ datasources:
     driver-class-name: org.postgresql.Driver
 
 kafka:
+  producers:
+    default:
+      interceptor-classes: com.kasjan.common.kafka.XRayIdProducerInterceptor
+  consumers:
+    default:
+      enable-auto-commit: false
   bootstrap:
     servers: localhost:9092
 

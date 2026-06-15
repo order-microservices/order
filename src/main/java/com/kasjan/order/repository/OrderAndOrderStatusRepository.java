@@ -2,7 +2,7 @@ package com.kasjan.order.repository;
 
 import com.kasjan.order.entity.Order;
 import com.kasjan.order.entity.OrderStatusChain;
-import com.kasyan.common.model.OrderStatus;
+import com.kasjan.common.model.OrderStatus;
 import jakarta.inject.Singleton;
 import java.time.Clock;
 

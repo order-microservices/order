@@ -1,7 +1,7 @@
 package com.kasjan.order.repository;
 
 import com.kasjan.order.entity.OrderStatusChain;
-import com.kasyan.common.model.OrderStatus;
+import com.kasjan.common.model.OrderStatus;
 import io.micronaut.data.jdbc.runtime.JdbcOperations;
 import jakarta.inject.Singleton;
 import java.time.Instant;

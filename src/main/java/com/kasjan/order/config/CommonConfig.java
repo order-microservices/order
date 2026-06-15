@@ -1,17 +1,19 @@
 package com.kasjan.order.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kasjan.Scheduler;
 import com.kasjan.order.task.CheckCourierAssignedTask;
 import com.kasjan.order.task.CheckCourierUnassignedTask;
 import com.kasjan.order.task.CheckCourierTookOrderTask;
 import com.kasjan.order.task.CheckOrderCancelledTask;
 import com.kasjan.order.task.CheckOrderDeliveredTask;
-import com.kasjan.order.task.CheckOrderPaymentAuthorizedTask;
+import com.kasjan.order.task.CheckPaymentAuthorizedTask;
 import com.kasjan.order.task.CheckOrderPaymentVoidedTask;
 import com.kasjan.order.task.CheckRestaurantValidatedTask;
 import com.kasjan.order.task.Tasks;
 import io.micronaut.context.annotation.Bean;
 import io.micronaut.context.annotation.Factory;
+import io.micronaut.context.annotation.Primary;
 import io.micronaut.context.event.BeanCreatedEvent;
 import io.micronaut.context.event.BeanCreatedEventListener;
 import io.micronaut.core.annotation.NonNull;
@@ -25,6 +27,12 @@ import java.util.concurrent.Executors;
 public class CommonConfig {
 
   @Bean
+  public ObjectMapper objectMapper() {
+    return new ObjectMapper();
+  }
+
+  @Bean
+  @Primary
   public Clock clock() {
     return Clock.systemUTC();
   }
@@ -32,7 +40,7 @@ public class CommonConfig {
   @Bean(preDestroy = "shutdown")
   public Scheduler scheduler(
       final ConnectionOperations<Connection> connectionOperations,
-      final CheckOrderPaymentAuthorizedTask checkOrderPaymentAuthorizedTask,
+      final CheckPaymentAuthorizedTask checkPaymentAuthorizedTask,
       final CheckRestaurantValidatedTask checkRestaurantValidatedTask,
       final CheckCourierAssignedTask checkCourierAssignedTask,
       final CheckCourierUnassignedTask checkCourierUnassignedTask,
@@ -44,7 +52,9 @@ public class CommonConfig {
     final var builder = new Scheduler.Builder();
     return builder.connectionOperations(connectionOperations)
         .executor(Executors.newCachedThreadPool())
-        .task(Tasks.CHECK_ORDER_PAYMENT_AUTHORIZED, checkOrderPaymentAuthorizedTask)
+        .task(Tasks.CHECK_ORDER_PAYMENT_AUTHORIZED,
+              checkPaymentAuthorizedTask
+        )
         .task(Tasks.CHECK_RESTAURANT_VALIDATED, checkRestaurantValidatedTask)
         .task(Tasks.CHECK_COURIER_ASSIGNED, checkCourierAssignedTask)
         .task(Tasks.CHECK_COURIER_UNASSIGNED, checkCourierUnassignedTask)

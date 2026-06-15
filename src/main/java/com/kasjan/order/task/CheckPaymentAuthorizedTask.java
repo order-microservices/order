@@ -5,9 +5,9 @@ import com.kasjan.model.Context;
 import com.kasjan.order.kafka.KafkaProducer;
 import com.kasjan.order.repository.OrderAndOrderStatusRepository;
 import com.kasjan.order.repository.OrderRepository;
-import com.kasyan.common.Headers;
-import com.kasyan.common.commands.CancelOrderCommand;
-import com.kasyan.common.model.OrderStatus;
+import com.kasjan.common.Headers;
+import com.kasjan.common.commands.CancelOrderCommand;
+import com.kasjan.common.model.OrderStatus;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
@@ -15,13 +15,13 @@ import org.slf4j.MDC;
 
 @Slf4j
 @Singleton
-public class CheckOrderPaymentAuthorizedTask extends AbstractOrderTask {
+public class CheckPaymentAuthorizedTask extends AbstractOrderTask {
 
   private final KafkaProducer kafkaProducer;
   private final OrderRepository orderRepository;
   private final OrderAndOrderStatusRepository orderAndOrderStatusRepository;
 
-  public CheckOrderPaymentAuthorizedTask(
+  public CheckPaymentAuthorizedTask(
       final OrderRepository orderRepository,
       final OrderAndOrderStatusRepository orderAndOrderStatusRepository,
       final KafkaProducer kafkaProducer
@@ -51,11 +51,13 @@ public class CheckOrderPaymentAuthorizedTask extends AbstractOrderTask {
 
       if (!isPaymentAuthExists) {
         log.info("Order {} not authorized", orderId);
+        final var cancelOrderCommand = new CancelOrderCommand(orderId, "Order not authorized");
         kafkaProducer.sendOrderCommand(
-            new CancelOrderCommand(orderId, "Order not authorized"), // TODO: reason enum
+            cancelOrderCommand,// TODO: reason enum
             MDC.get(Headers.X_RAY_ID)
         );
       }
+      log.info("Order {} authorized. Ignoring", orderId);
 
       return new Finish.Success();
     } catch (final Exception e) {

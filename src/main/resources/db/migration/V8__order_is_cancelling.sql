@@ -1,0 +1,2 @@
+ALTER TABLE orders
+    ADD COLUMN is_cancelling BOOLEAN NOT NULL DEFAULT FALSE;

@@ -5,12 +5,14 @@ import com.kasjan.order.entity.Order;
 import com.kasjan.order.kafka.KafkaProducer;
 import com.kasjan.order.task.OrderTask;
 import com.kasjan.order.task.Tasks;
-import com.kasyan.common.Headers;
-import com.kasyan.common.commands.AssignCourierCommand;
-import com.kasyan.common.commands.CancelOrderCommand;
-import com.kasyan.common.commands.CheckRestaurantAvailabilityCommand;
-import com.kasyan.common.commands.UnassingCourierCommand;
-import com.kasyan.common.commands.VoidPaymentCommand;
+import com.kasjan.common.Headers;
+import com.kasjan.common.commands.AssignCourierCommand;
+import com.kasjan.common.commands.CancelOrderCommand;
+import com.kasjan.common.commands.CheckRestaurantAvailabilityCommand;
+import com.kasjan.common.commands.CreateOrderCommand;
+import com.kasjan.common.commands.UnassingCourierCommand;
+import com.kasjan.common.commands.ValidatePaymentCommand;
+import com.kasjan.common.commands.VoidPaymentCommand;
 import jakarta.inject.Singleton;
 import java.time.Duration;
 import java.util.List;
@@ -26,17 +28,42 @@ public class SagaCommandPublisher {
     this.kafkaProducer = kafkaProducer;
   }
 
-  public void cancelOrder(final String orderId, final String reason) {
-    kafkaProducer.sendPaymentCommand(
-        new VoidPaymentCommand(orderId),
+  public void createOrder(
+      final String id,
+      final String userId,
+      final String restaurantId,
+      final Double amount,
+      final String currency
+  ) {
+    kafkaProducer.sendOrderCommand(
+        new CreateOrderCommand(id, restaurantId, userId, amount, currency),
         MDC.get(Headers.X_RAY_ID)
     );
+  }
+
+  public void validatePayment(final Order order) {
+    final var command = new ValidatePaymentCommand(
+        order.getId(),
+        order.getUserId(),
+        order.getAmount()
+    );
+    kafkaProducer.sendPaymentCommand(command, MDC.get(Headers.X_RAY_ID));
+    final var taskName = Tasks.CHECK_ORDER_PAYMENT_AUTHORIZED;
+    scheduler.schedule(
+        taskName,
+        taskName + order.getId(),
+        orderTask(order.getId()),
+        Duration.ofSeconds(30)
+    );
+  }
+
+  public void cancelOrder(final String orderId, final String reason) {
     kafkaProducer.sendOrderCommand(
         new CancelOrderCommand(orderId, reason), MDC.get(Headers.X_RAY_ID)
     );
     scheduler.schedule(
         Tasks.CHECK_ORDER_CANCELLED,
-        orderId,
+        "check-order-cancelled_" + orderId,
         orderTask(orderId),
         Duration.ofMinutes(10)
     );
@@ -53,9 +80,9 @@ public class SagaCommandPublisher {
     kafkaProducer.sendRestaurantCommand(command, MDC.get(Headers.X_RAY_ID));
     scheduler.schedule(
         Tasks.CHECK_RESTAURANT_VALIDATED,
-        orderId,
+        "check-restaurant_" + orderId,
         orderTask(orderId),
-        Duration.ofMinutes(5)
+        Duration.ofMinutes(1)
     );
   }
 

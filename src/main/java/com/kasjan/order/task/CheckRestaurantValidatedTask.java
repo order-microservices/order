@@ -2,10 +2,10 @@ package com.kasjan.order.task;
 
 import com.kasjan.flow.Finish;
 import com.kasjan.model.Context;
+import com.kasjan.order.kafka.KafkaProducer;
 import com.kasjan.order.repository.OrderRepository;
-import com.kasjan.order.service.KafkaCommandProducerService;
-import com.kasyan.common.commands.CancelOrderCommand;
-import com.kasyan.common.model.OrderStatus;
+import com.kasjan.common.commands.CancelOrderCommand;
+import com.kasjan.common.model.OrderStatus;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
@@ -15,14 +15,14 @@ import lombok.extern.slf4j.Slf4j;
 public class CheckRestaurantValidatedTask extends AbstractOrderTask {
 
   private final OrderRepository orderRepository;
-  private final KafkaCommandProducerService commandProducerService;
+  private final KafkaProducer kafkaProducer;
 
   public CheckRestaurantValidatedTask(
       final OrderRepository orderRepository,
-      final KafkaCommandProducerService commandProducerService
+      final KafkaProducer kafkaProducer
   ) {
     this.orderRepository = orderRepository;
-    this.commandProducerService = commandProducerService;
+    this.kafkaProducer = kafkaProducer;
   }
 
   @Override
@@ -43,7 +43,10 @@ public class CheckRestaurantValidatedTask extends AbstractOrderTask {
       }
       if (order.getStatus() == OrderStatus.PAYMENT_AUTHORIZED) {
         log.info("Canceling order since restaurant didn't validate it");
-        commandProducerService.sendCommand(new CancelOrderCommand(orderId, "Restaurant didn't validate order"));
+        kafkaProducer.sendOrderCommand(
+            new CancelOrderCommand(orderId, "Restaurant didn't validate order"),
+            data.getXRayId()
+        );
       }
 
       return new Finish.Success();

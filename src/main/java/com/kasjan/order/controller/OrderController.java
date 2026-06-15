@@ -2,7 +2,7 @@ package com.kasjan.order.controller;
 
 import com.kasjan.order.model.OrderDto;
 import com.kasjan.order.service.OrderService;
-import com.kasyan.common.Headers;
+import com.kasjan.common.Headers;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.annotation.Body;
 import io.micronaut.http.annotation.Controller;
