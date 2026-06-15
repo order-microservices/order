@@ -1,11 +1,9 @@
 package com.kasjan.order.saga;
 
 import com.kasjan.order.kafka.KafkaProducer;
-import com.kasjan.common.Headers;
 import com.kasjan.common.event.OrderCanceledEvent;
 import com.kasjan.common.event.OrderDeliveredEvent;
 import jakarta.inject.Singleton;
-import org.slf4j.MDC;
 
 @Singleton
 public class SagaEventPublisher {
@@ -16,16 +14,10 @@ public class SagaEventPublisher {
   }
 
   public void orderCanceled(final String orderId) {
-    kafkaProducer.sendOrderEvent(
-        new OrderCanceledEvent(orderId),
-        MDC.get(Headers.X_RAY_ID)
-    );
+    kafkaProducer.sendOrderEvent(new OrderCanceledEvent(orderId));
   }
 
   public void orderDelivered(final String orderId) {
-    kafkaProducer.sendOrderEvent(
-        new OrderDeliveredEvent(orderId),
-        MDC.get(Headers.X_RAY_ID)
-    );
+    kafkaProducer.sendOrderEvent(new OrderDeliveredEvent(orderId));
   }
 }

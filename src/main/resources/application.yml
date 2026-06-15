@@ -14,7 +14,7 @@ datasources:
 kafka:
   producers:
     default:
-      interceptor-classes: com.kasjan.common.kafka.XRayIdProducerInterceptor
+      interceptor.classes: com.kasjan.common.kafka.XRayIdProducerInterceptor
   consumers:
     default:
       enable-auto-commit: false

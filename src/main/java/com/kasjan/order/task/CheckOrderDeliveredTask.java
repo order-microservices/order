@@ -39,7 +39,7 @@ public class CheckOrderDeliveredTask extends AbstractOrderTask {
         log.info("Order {} finished with status {}", orderId, order.getStatus());
         return new Finish.Success();
       }
-      kafkaProducer.sendOrderCommand(new CancelOrderCommand(orderId, "Order was not delivered"), data.getXRayId());
+      kafkaProducer.sendOrderCommand(new CancelOrderCommand(orderId, "Order was not delivered"));
 
       return new Finish.Success();
     } finally {

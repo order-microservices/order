@@ -1,6 +1,5 @@
 package com.kasjan.order.service;
 
-import com.kasjan.Scheduler;
 import com.kasjan.order.entity.Order;
 import com.kasjan.order.entity.OrderCourier;
 import com.kasjan.order.model.OrderDto;
@@ -8,9 +7,7 @@ import com.kasjan.order.repository.OrderAndOrderStatusRepository;
 import com.kasjan.order.repository.OrderCourierRepository;
 import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.order.saga.SagaCommandPublisher;
-import com.kasjan.order.task.OrderTask;
-import com.kasjan.order.task.Tasks;
-import com.kasjan.common.Headers;
+import com.kasjan.order.task.TaskScheduler;
 import com.kasjan.common.event.CourierAssignedEvent;
 import com.kasjan.common.event.CourierTookOrderEvent;
 import com.kasjan.common.event.CourierUnassignedEvent;
@@ -21,10 +18,8 @@ import com.kasjan.common.model.OrderStatus;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import java.time.Clock;
-import java.time.Duration;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.MDC;
 
 @Slf4j
 @Singleton
@@ -33,7 +28,7 @@ public class OrderService {
   private final OrderRepository orderRepository;
   private final OrderAndOrderStatusRepository orderAndOrderStatusRepository;
   private final Clock clock;
-  private final Scheduler scheduler;
+  private final TaskScheduler scheduler;
   private final SagaCommandPublisher sagaCommandPublisher;
   private final OrderCourierRepository orderCourierRepository;
 
@@ -41,7 +36,7 @@ public class OrderService {
       final OrderRepository orderRepository,
       final OrderAndOrderStatusRepository orderAndOrderStatusRepository,
       final Clock clock,
-      final Scheduler scheduler,
+      final TaskScheduler scheduler,
       final SagaCommandPublisher sagaCommandPublisher,
       final OrderCourierRepository orderCourierRepository
   ) {
@@ -58,19 +53,14 @@ public class OrderService {
     // TODO: validate
     // TODO: save into DB
     // TODO: send into topic
-    final var order = new Order();
     final String id = UUID.randomUUID().toString();
-    log.info("New order with id {}", id);
-    order.setId(id);
-    order.setUserId(orderDto.userId());
-    order.setStatus(OrderStatus.NEW);
-    order.setAmount(orderDto.amount());
-    order.setCurrency(orderDto.currency());
-    order.setRestaurantId(orderDto.restaurantId());
-    order.setCreatedAt(clock.instant());
-    orderAndOrderStatusRepository.save(order);
-
-    sagaCommandPublisher.validatePayment(order);
+    sagaCommandPublisher.createOrder(
+        id,
+        orderDto.userId(),
+        orderDto.restaurantId(),
+        orderDto.amount(),
+        orderDto.currency()
+    );
 
     return new OrderDto(
         id,
@@ -85,17 +75,28 @@ public class OrderService {
     );
   }
 
-  private void scheduleCheckPaymentAuthorizedTask(final String orderId) {
-    scheduler.schedule(
-        Tasks.CHECK_ORDER_PAYMENT_AUTHORIZED,
-        orderId,
-        orderTask(orderId),
-        Duration.ofSeconds(30)
-    );
-  }
-
-  private OrderTask orderTask(final String orderId) {
-    return new OrderTask(orderId, MDC.get(Headers.X_RAY_ID));
+  public boolean save(
+      final String id,
+      final String userId,
+      final String restaurantId,
+      final double amount,
+      final String currency
+  ) {
+    final var orderOpt = orderRepository.findByIdForUpdate(id);
+    if (orderOpt.isPresent()) {
+      log.info("Order {} already exists", id);
+      return false;
+    }
+    final var order = new Order();
+    order.setId(id);
+    order.setUserId(userId);
+    order.setStatus(OrderStatus.NEW);
+    order.setAmount(amount);
+    order.setCurrency(currency);
+    order.setRestaurantId(restaurantId);
+    order.setCreatedAt(clock.instant());
+    orderAndOrderStatusRepository.save(order);
+    return true;
   }
 
   public boolean onPaymentValidated(final PaymentValidatedEvent event, final Order order) {
@@ -233,12 +234,7 @@ public class OrderService {
         .anyMatch(oc -> oc.getCourierId().equals(event.getCourierId()));
     if (order.getStatus() == OrderStatus.COURIER_ASSIGNED && orderCourierPresent) {
       orderAndOrderStatusRepository.updateStatus(orderId, OrderStatus.COURIER_TOOK_DELIVERY);
-      scheduler.schedule(
-          Tasks.CHECK_ORDER_DELIVERED,
-          orderId,
-          orderTask(orderId),
-          Duration.ofMinutes(60)
-      );
+      scheduler.checkOrderDelivered(orderId);
 
       return true;
     }

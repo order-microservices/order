@@ -6,6 +6,8 @@ import com.kasjan.common.Headers;
 import com.kasjan.common.Topics;
 import com.kasjan.common.commands.CancelOrderCommand;
 import com.kasjan.common.commands.CommandType;
+import com.kasjan.common.commands.CreateOrderCommand;
+import com.kasjan.common.commands.GeneralOrderCommand;
 import io.micronaut.configuration.kafka.annotation.KafkaListener;
 import io.micronaut.configuration.kafka.annotation.OffsetStrategy;
 import io.micronaut.configuration.kafka.annotation.Topic;
@@ -13,6 +15,7 @@ import io.micronaut.core.annotation.Nullable;
 import io.micronaut.messaging.Acknowledgement;
 import io.micronaut.messaging.annotation.MessageHeader;
 import jakarta.inject.Singleton;
+import java.util.Map;
 import org.slf4j.MDC;
 
 @Singleton
@@ -21,6 +24,10 @@ public class OrderCommandListener {
 
   private final ObjectMapper objectMapper;
   private final OrderOrchestrator orderOrchestrator;
+  private final Map<CommandType, Class<? extends GeneralOrderCommand>> commandTypes = Map.of(
+      CommandType.CREATE_ORDER, CreateOrderCommand.class,
+      CommandType.CANCEL_ORDER, CancelOrderCommand.class
+  );
 
   public OrderCommandListener(final OrderOrchestrator orderOrchestrator, final ObjectMapper objectMapper) {
     this.objectMapper = objectMapper;
@@ -45,11 +52,11 @@ public class OrderCommandListener {
   private void dispatch(final byte[] payload) throws Exception {
     final var node = objectMapper.readTree(payload);
     final var type = commandType(node);
-
-    switch (type) {
-      case CANCEL_ORDER -> orderOrchestrator.handleOrderCommand(toCommand(node, CancelOrderCommand.class));
-      default -> throw new IllegalStateException("Unknown order command: " + type);
+    if (!commandTypes.containsKey(type)) {
+      throw new IllegalArgumentException("Unknown order command type: " + type);
     }
+    final var commandClass = commandTypes.get(type);
+    orderOrchestrator.handleOrderCommand(toCommand(node, commandClass));
   }
 
   private CommandType commandType(final JsonNode node) {

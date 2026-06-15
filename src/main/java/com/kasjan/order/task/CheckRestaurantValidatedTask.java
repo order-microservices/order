@@ -43,10 +43,7 @@ public class CheckRestaurantValidatedTask extends AbstractOrderTask {
       }
       if (order.getStatus() == OrderStatus.PAYMENT_AUTHORIZED) {
         log.info("Canceling order since restaurant didn't validate it");
-        kafkaProducer.sendOrderCommand(
-            new CancelOrderCommand(orderId, "Restaurant didn't validate order"),
-            data.getXRayId()
-        );
+        kafkaProducer.sendOrderCommand(new CancelOrderCommand(orderId, "Restaurant didn't validate order"));
       }
 
       return new Finish.Success();

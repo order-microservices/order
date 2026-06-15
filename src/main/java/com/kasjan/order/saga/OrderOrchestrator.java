@@ -1,13 +1,11 @@
 package com.kasjan.order.saga;
 
-import com.kasjan.Scheduler;
+import com.kasjan.common.commands.CreateOrderCommand;
 import com.kasjan.order.entity.Order;
 import com.kasjan.order.repository.OrderCourierRepository;
 import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.order.service.OrderService;
-import com.kasjan.order.task.OrderTask;
-import com.kasjan.order.task.Tasks;
-import com.kasjan.common.Headers;
+import com.kasjan.order.task.TaskScheduler;
 import com.kasjan.common.commands.CancelOrderCommand;
 import com.kasjan.common.commands.GeneralOrderCommand;
 import com.kasjan.common.event.CourierAssignedEvent;
@@ -20,9 +18,7 @@ import com.kasjan.common.event.RestaurantCheckedEvent;
 import com.kasjan.common.model.OrderStatus;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
-import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.MDC;
 
 @Slf4j
 @Singleton
@@ -33,7 +29,7 @@ public class OrderOrchestrator {
   private final OrderService orderService;
   private final SagaCommandPublisher sagaCommandPublisher;
   private final SagaEventPublisher sagaEventPublisher;
-  private final Scheduler scheduler;
+  private final TaskScheduler scheduler;
 
   public OrderOrchestrator(
       final OrderRepository orderRepository,
@@ -41,7 +37,7 @@ public class OrderOrchestrator {
       final OrderService orderService,
       final SagaCommandPublisher sagaCommandPublisher,
       final SagaEventPublisher sagaEventPublisher,
-      final Scheduler scheduler
+      final TaskScheduler scheduler
   ) {
     this.orderRepository = orderRepository;
     this.orderCourierRepository = orderCourierRepository;
@@ -54,6 +50,7 @@ public class OrderOrchestrator {
   @Transactional
   public void handleOrderCommand(final GeneralOrderCommand command) {
     switch (command.getType()) {
+      case CREATE_ORDER -> handleCreateOrderCommand((CreateOrderCommand) command);
       case CANCEL_ORDER -> handleCancelOrderCommand((CancelOrderCommand) command);
       default -> throw new IllegalStateException("Unknown command: " + command.getType());
     }
@@ -136,12 +133,7 @@ public class OrderOrchestrator {
       return;
     }
 
-    scheduler.schedule(
-        Tasks.CHECK_COURIER_TOOK_ORDER,
-        orderId,
-        orderTask(orderId),
-        Duration.ofMinutes(10)
-    );
+    scheduler.checkCourierTookOrder(orderId);
   }
 
   private void handleCourierUnassigned(final CourierUnassignedEvent event, final Order order) {
@@ -169,16 +161,7 @@ public class OrderOrchestrator {
       return;
     }
 
-    scheduler.schedule(
-        Tasks.CHECK_ORDER_DELIVERED,
-        orderId,
-        orderTask(orderId),
-        Duration.ofMinutes(60)
-    );
-  }
-
-  private OrderTask orderTask(final String orderId) {
-    return new OrderTask(orderId, MDC.get(Headers.X_RAY_ID));
+    scheduler.checkOrderDelivered(orderId);
   }
 
   private void handleOrderDelivered(final Order order) {
@@ -196,6 +179,27 @@ public class OrderOrchestrator {
 
     orderService.cancelOrder(order);
     sagaEventPublisher.orderCanceled(order.getId());
+  }
+
+  private void handleCreateOrderCommand(final CreateOrderCommand command) {
+    final var id = command.getOrderId();
+    orderRepository.findByIdForUpdate(id)
+        .ifPresentOrElse(
+            order -> log.warn("Order {} already exists. Ignoring", id),
+            () -> {
+              final var isSaved = orderService.save(
+                  id,
+                  command.getUserId(),
+                  command.getRestaurantId(),
+                  command.getAmount(),
+                  command.getCurrency()
+              );
+
+              if (isSaved) {
+                sagaCommandPublisher.validatePayment(id, command.getUserId(), command.getAmount());
+              }
+            }
+        );
   }
 
   private void handleCancelOrderCommand(final CancelOrderCommand command) {

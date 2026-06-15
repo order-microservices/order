@@ -52,10 +52,7 @@ public class CheckPaymentAuthorizedTask extends AbstractOrderTask {
       if (!isPaymentAuthExists) {
         log.info("Order {} not authorized", orderId);
         final var cancelOrderCommand = new CancelOrderCommand(orderId, "Order not authorized");
-        kafkaProducer.sendOrderCommand(
-            cancelOrderCommand,// TODO: reason enum
-            MDC.get(Headers.X_RAY_ID)
-        );
+        kafkaProducer.sendOrderCommand(cancelOrderCommand); // TODO: reason enum
       }
       log.info("Order {} authorized. Ignoring", orderId);
 

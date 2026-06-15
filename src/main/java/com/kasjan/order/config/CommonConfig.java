@@ -22,6 +22,7 @@ import jakarta.inject.Singleton;
 import java.sql.Connection;
 import java.time.Clock;
 import java.util.concurrent.Executors;
+import org.apache.kafka.clients.producer.KafkaProducer;
 
 @Factory
 public class CommonConfig {
@@ -73,6 +74,15 @@ public class CommonConfig {
       final var scheduler = event.getBean();
       scheduler.start();
       return scheduler;
+    }
+  }
+
+  static class KafkaProducerInitializer implements BeanCreatedEventListener<KafkaProducer> {
+    @Override
+    public KafkaProducer onCreated(@NonNull final BeanCreatedEvent<KafkaProducer> event) {
+      final var kafkaProducer = event.getBean();
+
+      return null;
     }
   }
 }

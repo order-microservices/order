@@ -9,14 +9,12 @@ import com.kasjan.order.kafka.KafkaProducer;
 import com.kasjan.order.repository.OrderCourierRepository;
 import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.order.repository.OrderStatusChainRepository;
-import com.kasjan.common.Headers;
 import com.kasjan.common.commands.UnassingCourierCommand;
 import com.kasjan.common.model.OrderStatus;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import java.time.Clock;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.MDC;
 
 @Slf4j
 @Singleton
@@ -111,9 +109,6 @@ public class CheckCourierTookOrderTask extends AbstractOrderTask {
     orderStatusChainRepository.save(orderStatusChain);
 
     orderCourierRepository.unassignCourier(order.getOrderCourierId());
-    kafkaProducer.sendCourierCommand(
-        new UnassingCourierCommand(order.getId(), courierId),
-        MDC.get(Headers.X_RAY_ID)
-    );
+    kafkaProducer.sendCourierCommand(new UnassingCourierCommand(order.getId(), courierId));
   }
 }
