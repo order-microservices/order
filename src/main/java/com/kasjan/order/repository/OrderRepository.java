@@ -25,7 +25,7 @@ public class OrderRepository {
           if (resultSet.next()) {
             Order order = new Order();
             order.setId(resultSet.getString("id"));
-            order.setUserId(resultSet.getString("user_id"));
+            order.setAccountId(resultSet.getString("user_id"));
             order.setStatus(OrderStatus.valueOf(resultSet.getString("status")));
             order.setAmount(resultSet.getDouble("amount"));
             order.setCurrency(resultSet.getString("currency"));
@@ -64,7 +64,7 @@ public class OrderRepository {
         "INSERT INTO orders(id, user_id, status, amount, currency, restaurant_id, created_at) VALUES (?,?,?,?,?,?,?)",
         statement -> {
           statement.setString(1, order.getId());
-          statement.setString(2, order.getUserId());
+          statement.setString(2, order.getAccountId());
           statement.setString(3, order.getStatus().name());
           statement.setDouble(4, order.getAmount());
           statement.setString(5, order.getCurrency());

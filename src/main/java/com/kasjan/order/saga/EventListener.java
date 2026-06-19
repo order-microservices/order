@@ -74,6 +74,21 @@ public class EventListener {
     }
   }
 
+  @Topic(Topics.RESTAURANT_EVENT)
+  public void listenRestaurantEvent(
+      final byte[] payload,
+      @Nullable @MessageHeader(Headers.X_RAY_ID) final String rayId,
+      final Acknowledgement ack
+  ) throws IOException {
+    putRayId(rayId);
+    try {
+      orderOrchestrator.handleOrderEvent(dispatch(payload));
+      ack.ack();
+    } finally {
+      MDC.remove(Headers.X_RAY_ID);
+    }
+  }
+
   private void putRayId(final String rayId) {
     if (rayId != null) {
       MDC.put(Headers.X_RAY_ID, rayId);

@@ -11,10 +11,14 @@ public record OrderDto(
     OrderStatus status,
     Double amount,
     String currency,
-    String userId,
+    String accountId,
     String restaurantId,
     String dishId,
     ZonedDateTime deliveryTime,
     Coordinate coordinate
 ) {
+
+  public OrderDto withAccountId(final String accountId) {
+    return new OrderDto(id, status, amount, currency, accountId, restaurantId, dishId, deliveryTime, coordinate);
+  }
 }

@@ -5,13 +5,11 @@ import com.kasjan.model.Context;
 import com.kasjan.order.kafka.KafkaProducer;
 import com.kasjan.order.repository.OrderAndOrderStatusRepository;
 import com.kasjan.order.repository.OrderRepository;
-import com.kasjan.common.Headers;
 import com.kasjan.common.commands.CancelOrderCommand;
 import com.kasjan.common.model.OrderStatus;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.MDC;
 
 @Slf4j
 @Singleton

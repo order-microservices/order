@@ -3,6 +3,20 @@ micronaut:
     name: order
   server:
     port: 8001
+  security:
+    expressions:
+      enabled: true
+    enabled: true
+    authentication: bearer
+    token:
+      roles-name: permissions
+      jwt:
+        signatures:
+          jwks:
+            auth0:
+              url: https://dev-2rkspoi1agber3l8.us.auth0.com/.well-known/jwks.json
+            auth-order:
+              url: http://localhost:8002/jwks
 
 datasources:
   default:

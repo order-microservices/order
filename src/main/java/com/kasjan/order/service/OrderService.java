@@ -51,12 +51,10 @@ public class OrderService {
   @Transactional
   public OrderDto create(final OrderDto orderDto) {
     // TODO: validate
-    // TODO: save into DB
-    // TODO: send into topic
     final String id = UUID.randomUUID().toString();
     sagaCommandPublisher.createOrder(
         id,
-        orderDto.userId(),
+        orderDto.accountId(),
         orderDto.restaurantId(),
         orderDto.amount(),
         orderDto.currency()
@@ -67,7 +65,7 @@ public class OrderService {
         OrderStatus.NEW,
         orderDto.amount(),
         orderDto.currency(),
-        orderDto.userId(),
+        orderDto.accountId(),
         orderDto.restaurantId(),
         orderDto.dishId(),
         orderDto.deliveryTime(),
@@ -77,7 +75,7 @@ public class OrderService {
 
   public boolean save(
       final String id,
-      final String userId,
+      final String accountId,
       final String restaurantId,
       final double amount,
       final String currency
@@ -89,7 +87,7 @@ public class OrderService {
     }
     final var order = new Order();
     order.setId(id);
-    order.setUserId(userId);
+    order.setAccountId(accountId);
     order.setStatus(OrderStatus.NEW);
     order.setAmount(amount);
     order.setCurrency(currency);

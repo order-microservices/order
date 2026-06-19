@@ -189,14 +189,14 @@ public class OrderOrchestrator {
             () -> {
               final var isSaved = orderService.save(
                   id,
-                  command.getUserId(),
+                  command.getAccountId(),
                   command.getRestaurantId(),
                   command.getAmount(),
                   command.getCurrency()
               );
 
               if (isSaved) {
-                sagaCommandPublisher.validatePayment(id, command.getUserId(), command.getAmount());
+                sagaCommandPublisher.validatePayment(id, command.getAccountId(), command.getAmount());
               }
             }
         );

@@ -2,9 +2,7 @@ package com.kasjan.order.saga;
 
 import com.kasjan.order.entity.Order;
 import com.kasjan.order.kafka.KafkaProducer;
-import com.kasjan.order.task.OrderTask;
 import com.kasjan.order.task.TaskScheduler;
-import com.kasjan.common.Headers;
 import com.kasjan.common.commands.AssignCourierCommand;
 import com.kasjan.common.commands.CancelOrderCommand;
 import com.kasjan.common.commands.CheckRestaurantAvailabilityCommand;
@@ -14,7 +12,6 @@ import com.kasjan.common.commands.ValidatePaymentCommand;
 import com.kasjan.common.commands.VoidPaymentCommand;
 import jakarta.inject.Singleton;
 import java.util.List;
-import org.slf4j.MDC;
 
 @Singleton
 public class SagaCommandPublisher {
@@ -28,13 +25,13 @@ public class SagaCommandPublisher {
 
   public void createOrder(
       final String id,
-      final String userId,
+      final String accountId,
       final String restaurantId,
       final Double amount,
       final String currency
   ) {
     kafkaProducer.sendOrderCommand(
-        new CreateOrderCommand(id, restaurantId, userId, amount, currency)
+        new CreateOrderCommand(id, restaurantId, accountId, amount, currency)
     );
   }
 
@@ -59,7 +56,7 @@ public class SagaCommandPublisher {
     final var orderId = order.getId();
     final var command = new CheckRestaurantAvailabilityCommand(
         orderId,
-        order.getUserId(),
+        order.getAccountId(),
         order.getRestaurantId(),
         List.of()// TODO: dishes
     );
@@ -78,12 +75,8 @@ public class SagaCommandPublisher {
   }
 
   public void findCourier(final Order order) {
-    final var findCourierCommand = new AssignCourierCommand(order.getId(), order.getUserId(), order.getRestaurantId(), null);
+    final var findCourierCommand = new AssignCourierCommand(order.getId(), order.getAccountId(), order.getRestaurantId(), null);
     kafkaProducer.sendCourierCommand(findCourierCommand);
     scheduler.checkCourierAssigned(order.getId());
-  }
-
-  private OrderTask orderTask(final String orderId) {
-    return new OrderTask(orderId, MDC.get(Headers.X_RAY_ID));
   }
 }
