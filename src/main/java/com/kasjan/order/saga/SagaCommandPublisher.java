@@ -31,7 +31,7 @@ public class SagaCommandPublisher {
       final String currency
   ) {
     kafkaProducer.sendOrderCommand(
-        new CreateOrderCommand(id, restaurantId, accountId, amount, currency)
+        new CreateOrderCommand(id, accountId, restaurantId, amount, currency)
     );
   }
 
@@ -64,9 +64,9 @@ public class SagaCommandPublisher {
     scheduler.checkRestaurantValidated(orderId);
   }
 
-  public void voidPayment(final String orderId) {
-    kafkaProducer.sendPaymentCommand(new VoidPaymentCommand(orderId));
-    scheduler.checkPaymentVoided(orderId);
+  public void voidPayment(final Order order) {
+    kafkaProducer.sendPaymentCommand(new VoidPaymentCommand(order.getId(), order.getAccountId(), order.getAmount()));
+    scheduler.checkPaymentVoided(order.getId());
   }
 
   public void unassignCourier(final String orderId, final String courierId) {

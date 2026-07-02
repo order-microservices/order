@@ -2,7 +2,7 @@ package com.kasjan.order.kafka;
 
 import com.kasjan.common.Topics;
 import com.kasjan.common.commands.GeneralOrderCommand;
-import com.kasjan.common.event.GeneralOrderEvent;
+import com.kasjan.common.event.OrderEvent;
 import io.micronaut.configuration.kafka.annotation.KafkaClient;
 import io.micronaut.configuration.kafka.annotation.Topic;
 
@@ -22,5 +22,5 @@ public interface KafkaProducer {
   void sendOrderCommand(GeneralOrderCommand command);
 
   @Topic(Topics.ORDER_EVENT)
-  void sendOrderEvent(GeneralOrderEvent event);
+  void sendOrderEvent(OrderEvent event);
 }

@@ -1,5 +1,6 @@
 package com.kasjan.order.service;
 
+import com.kasjan.common.event.OrderEvent;
 import com.kasjan.order.entity.Order;
 import com.kasjan.order.entity.OrderCourier;
 import com.kasjan.order.model.OrderDto;
@@ -8,16 +9,12 @@ import com.kasjan.order.repository.OrderCourierRepository;
 import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.order.saga.SagaCommandPublisher;
 import com.kasjan.order.task.TaskScheduler;
-import com.kasjan.common.event.CourierAssignedEvent;
-import com.kasjan.common.event.CourierTookOrderEvent;
-import com.kasjan.common.event.CourierUnassignedEvent;
-import com.kasjan.common.event.PaymentValidatedEvent;
-import com.kasjan.common.event.RestaurantCheckFailedEvent;
-import com.kasjan.common.event.RestaurantCheckedEvent;
 import com.kasjan.common.model.OrderStatus;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import java.time.Clock;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 
@@ -73,7 +70,7 @@ public class OrderService {
     );
   }
 
-  public boolean save(
+  public Optional<Order> save(
       final String id,
       final String accountId,
       final String restaurantId,
@@ -83,7 +80,7 @@ public class OrderService {
     final var orderOpt = orderRepository.findByIdForUpdate(id);
     if (orderOpt.isPresent()) {
       log.info("Order {} already exists", id);
-      return false;
+      return Optional.empty();
     }
     final var order = new Order();
     order.setId(id);
@@ -94,10 +91,10 @@ public class OrderService {
     order.setRestaurantId(restaurantId);
     order.setCreatedAt(clock.instant());
     orderAndOrderStatusRepository.save(order);
-    return true;
+    return Optional.of(order);
   }
 
-  public boolean onPaymentValidated(final PaymentValidatedEvent event, final Order order) {
+  public boolean onPaymentValidated(final OrderEvent event, final Order order) {
     final var orderId = event.getId();
     if (isOrderCanNotBeHandled(order)) {
       return false;
@@ -135,7 +132,7 @@ public class OrderService {
     return true;
   }
 
-  public boolean onRestaurantChecked(final RestaurantCheckedEvent event, final Order order) {
+  public boolean onRestaurantChecked(final OrderEvent event, final Order order) {
     final var orderId = event.getId();
     final var restaurantId = event.getRestaurantId();
     if (isOrderCanNotBeHandled(order)) {
@@ -160,7 +157,7 @@ public class OrderService {
     return true;
   }
 
-  public boolean onRestaurantCheckFailed(final RestaurantCheckFailedEvent event, final Order order) {
+  public boolean onRestaurantCheckFailed(final OrderEvent event, final Order order) {
     final var orderId = event.getId();
     final var restaurantId = event.getRestaurantId();
     if (isOrderCanNotBeHandled(order)) {
@@ -174,7 +171,7 @@ public class OrderService {
     return false;
   }
 
-  public boolean onCourierAssigned(final CourierAssignedEvent event, final Order order) {
+  public boolean onCourierAssigned(final OrderEvent event, final Order order) {
     final var orderId = event.getId();
     final var courierId = event.getCourierId();
     if (isOrderCanNotBeHandled(order)) {
@@ -200,7 +197,7 @@ public class OrderService {
     return false;
   }
 
-  public boolean onUnassignedCourier(final CourierUnassignedEvent event, final Order order) {
+  public boolean onUnassignedCourier(final OrderEvent event, final Order order) {
     final var orderId = event.getId();
     final var courierId = event.getCourierId();
     if (isOrderCanNotBeHandled(order)) {
@@ -220,7 +217,7 @@ public class OrderService {
     return false;
   }
 
-  public boolean onCourierTookDelivery(final CourierTookOrderEvent event, final Order order) {
+  public boolean onCourierTookDelivery(final OrderEvent event, final Order order) {
     final var orderId = event.getId();
     if (isOrderCanNotBeHandled(order)) {
       return false;
@@ -275,6 +272,10 @@ public class OrderService {
 
   public void manualReview(final Order order) {
     orderAndOrderStatusRepository.updateStatus(order.getId(), OrderStatus.MANUAL_REVIEW);
+  }
+
+  public List<OrderCourier> findOrderCouriersById(final String id) {
+    return orderCourierRepository.findByOrderId(id);
   }
 
   private boolean isOrderCanNotBeHandled(final Order order) {

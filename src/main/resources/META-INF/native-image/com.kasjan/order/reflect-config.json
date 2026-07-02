@@ -22,43 +22,7 @@
     "allDeclaredMethods": true
   },
   {
-    "name": "com.kasjan.common.event.GeneralOrderEvent",
-    "allDeclaredConstructors": true,
-    "allDeclaredFields": true,
-    "allDeclaredMethods": true
-  },
-  {
-    "name": "com.kasjan.common.event.OrderCanceledEvent",
-    "allDeclaredConstructors": true,
-    "allDeclaredFields": true,
-    "allDeclaredMethods": true
-  },
-  {
-    "name": "com.kasjan.common.event.OrderDeliveredEvent",
-    "allDeclaredConstructors": true,
-    "allDeclaredFields": true,
-    "allDeclaredMethods": true
-  },
-  {
-    "name": "com.kasjan.common.event.PaymentValidatedEvent",
-    "allDeclaredConstructors": true,
-    "allDeclaredFields": true,
-    "allDeclaredMethods": true
-  },
-  {
-    "name": "com.kasjan.common.event.PaymentVoidedEvent",
-    "allDeclaredConstructors": true,
-    "allDeclaredFields": true,
-    "allDeclaredMethods": true
-  },
-  {
-    "name": "com.kasjan.common.event.RestaurantCheckedEvent",
-    "allDeclaredConstructors": true,
-    "allDeclaredFields": true,
-    "allDeclaredMethods": true
-  },
-  {
-    "name": "com.kasjan.common.event.RestaurantCheckFailedEvent",
+    "name": "com.kasjan.common.event.OrderEvent",
     "allDeclaredConstructors": true,
     "allDeclaredFields": true,
     "allDeclaredMethods": true
