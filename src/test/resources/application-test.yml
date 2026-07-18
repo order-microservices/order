@@ -1,6 +1,14 @@
+micronaut:
+  server:
+    port: -1
+
 datasources:
   default:
-    enabled: false
+    enabled: true
+    url: jdbc:tc:postgresql:16-alpine:///order_test?TC_INITSCRIPT=schema-test.sql
+    driver-class-name: org.testcontainers.jdbc.ContainerDatabaseDriver
+    username: test
+    password: test
 
 flyway:
   datasources:

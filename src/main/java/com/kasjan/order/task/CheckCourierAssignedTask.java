@@ -1,13 +1,14 @@
 package com.kasjan.order.task;
 
-import com.kasjan.common.commands.CancelOrderCommand;
+import com.kasjan.common.event.OrderEvent;
 import com.kasjan.common.model.OrderStatus;
 import com.kasjan.flow.Finish;
 import com.kasjan.model.Context;
-import com.kasjan.order.kafka.KafkaProducer;
 import com.kasjan.order.repository.OrderRepository;
+import io.micronaut.context.BeanProvider;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
+import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -15,11 +16,14 @@ import lombok.extern.slf4j.Slf4j;
 public class CheckCourierAssignedTask extends AbstractOrderTask {
 
   private final OrderRepository orderRepository;
-  private final KafkaProducer kafkaProducer;
+  private final BeanProvider<TaskScheduler> taskScheduler;
 
-  public CheckCourierAssignedTask(final OrderRepository orderRepository, final KafkaProducer kafkaProducer) {
+  public CheckCourierAssignedTask(
+      final OrderRepository orderRepository,
+      final BeanProvider<TaskScheduler> taskScheduler
+  ) {
     this.orderRepository = orderRepository;
-    this.kafkaProducer = kafkaProducer;
+    this.taskScheduler = taskScheduler;
   }
 
   @Override
@@ -27,6 +31,7 @@ public class CheckCourierAssignedTask extends AbstractOrderTask {
   public Finish handle(final Context<OrderTask> context) {
     try {
       final var data = start(context);
+      log.info("Checking if order {} has courier assigned", data.getOrderId());
       final var orderOpt = orderRepository.findByIdForUpdate(data.getOrderId());
       if (orderOpt.isEmpty()) {
         log.warn("Order not found by id: {}", data.getOrderId());
@@ -41,11 +46,23 @@ public class CheckCourierAssignedTask extends AbstractOrderTask {
         log.info("Order {} already has courier assigned", order.getId());
         return new Finish.Success();
       }
-      kafkaProducer.sendOrderCommand(new CancelOrderCommand(order.getId(), "Order not assigned to courier"));
+      log.info("Order {} has no courier assigned yet. Request to cancel order will be sent.", order.getId());
+      taskScheduler.get().sendEvent(
+          OrderEvent.orderCancelRequested(
+              UUID.randomUUID().toString(),
+              order.getId(),
+              order.getAccountId()
+          ).withXRayId(data.getXRayId())
+      );
 
       return new Finish.Success();
     } finally {
       finish();
     }
+  }
+
+  @Override
+  public Tasks getTask() {
+    return Tasks.CHECK_COURIER_ASSIGNED;
   }
 }

@@ -1,11 +1,14 @@
 package com.kasjan.order.task;
 
+import com.kasjan.common.event.OrderEvent;
 import com.kasjan.flow.Finish;
 import com.kasjan.model.Context;
 import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.common.model.OrderStatus;
-import io.micronaut.transaction.annotation.Transactional;
+import com.kasjan.order.saga.Outbox;
+import io.micronaut.context.BeanProvider;
 import jakarta.inject.Singleton;
+import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -13,13 +16,14 @@ import lombok.extern.slf4j.Slf4j;
 public class CheckOrderPaymentVoidedTask extends AbstractOrderTask {
 
   private final OrderRepository orderRepository;
+  private final BeanProvider<Outbox> outbox;
 
-  public CheckOrderPaymentVoidedTask(final OrderRepository orderRepository) {
+  public CheckOrderPaymentVoidedTask(final OrderRepository orderRepository, final BeanProvider<Outbox> outbox) {
     this.orderRepository = orderRepository;
+    this.outbox = outbox;
   }
 
   @Override
-  @Transactional
   public Finish handle(final Context<OrderTask> context) {
     try {
       final var data = start(context);
@@ -35,10 +39,22 @@ public class CheckOrderPaymentVoidedTask extends AbstractOrderTask {
         return new Finish.Success();
       }
 
+      if (order.getStatus() == OrderStatus.PAYMENT_AUTHORIZED && context.getRetries() > 3) {
+        outbox.get().sendEvent(
+            OrderEvent.manualReviewRequested(orderId, order.getAccountId(), data.getXRayId())
+        );
+        return new Finish.Success();
+      }
+
       log.info("Order {} payment is not voided yet. Status: {}", orderId, order.getStatus());
-      return new Finish.Failed();
+      return new Finish.Reschedule(Duration.ofMillis(context.getShift() * 2));
     } finally {
       finish();
     }
+  }
+
+  @Override
+  public Tasks getTask() {
+    return Tasks.CHECK_ORDER_PAYMENT_VOIDED;
   }
 }

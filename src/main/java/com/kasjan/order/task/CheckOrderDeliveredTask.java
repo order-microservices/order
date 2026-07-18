@@ -1,12 +1,13 @@
 package com.kasjan.order.task;
 
+import com.kasjan.common.event.OrderEvent;
 import com.kasjan.flow.Finish;
 import com.kasjan.model.Context;
-import com.kasjan.order.kafka.KafkaProducer;
 import com.kasjan.order.repository.OrderRepository;
-import com.kasjan.common.commands.CancelOrderCommand;
+import io.micronaut.context.BeanProvider;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
+import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -14,14 +15,14 @@ import lombok.extern.slf4j.Slf4j;
 public class CheckOrderDeliveredTask extends AbstractOrderTask {
 
   private final OrderRepository orderRepository;
-  private final KafkaProducer kafkaProducer;
+  private final BeanProvider<TaskScheduler> taskScheduler;
 
   public CheckOrderDeliveredTask(
       final OrderRepository orderRepository,
-      final KafkaProducer kafkaProducer
+      final BeanProvider<TaskScheduler> taskScheduler
   ) {
     this.orderRepository = orderRepository;
-    this.kafkaProducer = kafkaProducer;
+    this.taskScheduler = taskScheduler;
   }
 
   @Override
@@ -39,11 +40,22 @@ public class CheckOrderDeliveredTask extends AbstractOrderTask {
         log.info("Order {} finished with status {}", orderId, order.getStatus());
         return new Finish.Success();
       }
-      kafkaProducer.sendOrderCommand(new CancelOrderCommand(orderId, "Order was not delivered"));
+      taskScheduler.get().sendEvent(
+          OrderEvent.orderCancelRequested(
+              UUID.randomUUID().toString(),
+              order.getId(),
+              order.getAccountId()
+          )
+      );
 
       return new Finish.Success();
     } finally {
       finish();
     }
+  }
+
+  @Override
+  public Tasks getTask() {
+    return Tasks.CHECK_ORDER_DELIVERED;
   }
 }

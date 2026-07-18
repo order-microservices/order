@@ -10,7 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Singleton
-public class CheckCourierUnassignedTask extends AbstractOrderTask {
+public class CheckCourierUnassignedTask extends AbstractOrderTask { // TODO: what to do here?
 
   private final OrderRepository orderRepository;
 
@@ -40,5 +40,10 @@ public class CheckCourierUnassignedTask extends AbstractOrderTask {
     } finally {
       finish();
     }
+  }
+
+  @Override
+  public Tasks getTask() {
+    return Tasks.CHECK_COURIER_UNASSIGNED;
   }
 }

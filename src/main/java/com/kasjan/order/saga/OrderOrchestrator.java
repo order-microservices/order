@@ -1,19 +1,24 @@
 package com.kasjan.order.saga;
 
-import com.kasjan.common.commands.CreateOrderCommand;
+import com.kasjan.command.proto.Command;
+import com.kasjan.command.proto.Restaurant;
+import com.kasjan.common.MdcConstants;
 import com.kasjan.common.event.OrderEvent;
+import com.kasjan.order.entity.Event;
 import com.kasjan.order.entity.Order;
 import com.kasjan.order.entity.OrderCourier;
+import com.kasjan.order.repository.EventsRepository;
 import com.kasjan.order.repository.OrderCourierRepository;
 import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.order.service.OrderService;
-import com.kasjan.order.task.TaskScheduler;
-import com.kasjan.common.commands.CancelOrderCommand;
-import com.kasjan.common.commands.GeneralOrderCommand;
 import com.kasjan.common.model.OrderStatus;
+import com.kasjan.order.task.TaskScheduler;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
+import java.time.Clock;
+import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 
 @Slf4j
 @Singleton
@@ -22,52 +27,59 @@ public class OrderOrchestrator {
   private final OrderRepository orderRepository;
   private final OrderCourierRepository orderCourierRepository;
   private final OrderService orderService;
-  private final SagaCommandPublisher sagaCommandPublisher;
-  private final SagaEventPublisher sagaEventPublisher;
-  private final TaskScheduler scheduler;
+  private final Outbox outbox;
+  private final EventsRepository eventsRepository;
+  private final Clock clock;
+  private final TaskScheduler taskScheduler;
 
   public OrderOrchestrator(
       final OrderRepository orderRepository,
       final OrderCourierRepository orderCourierRepository,
       final OrderService orderService,
-      final SagaCommandPublisher sagaCommandPublisher,
-      final SagaEventPublisher sagaEventPublisher,
-      final TaskScheduler scheduler
+      final Outbox outbox,
+      final EventsRepository eventsRepository,
+      final Clock clock, final TaskScheduler taskScheduler
   ) {
     this.orderRepository = orderRepository;
     this.orderCourierRepository = orderCourierRepository;
     this.orderService = orderService;
-    this.sagaCommandPublisher = sagaCommandPublisher;
-    this.sagaEventPublisher = sagaEventPublisher;
-    this.scheduler = scheduler;
-  }
-
-  @Transactional
-  public void handleOrderCommand(final GeneralOrderCommand command) {
-    switch (command.getType()) {
-      case CREATE_ORDER -> handleCreateOrderCommand((CreateOrderCommand) command);
-      case CANCEL_ORDER -> handleCancelOrderCommand((CancelOrderCommand) command);
-      default -> throw new IllegalStateException("Unknown command: " + command.getType());
-    }
+    this.outbox = outbox;
+    this.eventsRepository = eventsRepository;
+    this.clock = clock;
+    this.taskScheduler = taskScheduler;
   }
 
   @Transactional
   public void handleOrderEvent(final OrderEvent event) {
-    final var type = event.getType();
-    final var id = event.getId();
-    final var order = findOrder(id);
-    switch (type) {
-      case PAYMENT_AUTHORIZED -> handlePaymentValidated(event, order);
-      case PAYMENT_VALIDATION_FAILED -> handlePaymentValidationFailed(order);
-      case PAYMENT_VOIDED -> handlePaymentVoided(order);
-      case RESTAURANT_AVAILABILITY_CHECKED -> handleRestaurantAvailabilityChecked(event, order);
-      case RESTAURANT_AVAILABILITY_CHECK_FAILED -> handleRestaurantAvailabilityFailed(event, order);
-      case COURIER_ASSIGNED -> handleCourierAssigned(event, order);
-      case COURIER_UNASSIGNED -> handleCourierUnassigned(event, order);
-      case COURIER_TOOK_ORDER -> handleCourierTookDelivery(event, order);
-      case ORDER_CANCELED -> log.info("Order {} canceled", id); // TODO: handler
-      case ORDER_DELIVERED -> handleOrderDelivered(order);
-      default -> throw new IllegalStateException("Unknown event: " + type);
+    try {
+      MDC.put(MdcConstants.X_RAY_ID, event.getXRayId());
+      MDC.put(MdcConstants.ORDER_ID, event.getOrderId());
+      final var isSaved = saveEvent(event);
+      if (!isSaved) {
+        log.debug("Event {} with type {} has been handled already", event.getEventId(), event.getType());
+        return;
+      }
+      final var type = event.getType();
+      final var id = event.getOrderId();
+      final var order = findOrder(id);
+      switch (type) {
+        case PAYMENT_AUTHORIZED -> handlePaymentValidated(event, order);
+        case PAYMENT_VALIDATION_FAILED -> handlePaymentValidationFailed(event, order);
+        case PAYMENT_VOIDED -> handlePaymentVoided(event, order);
+        case RESTAURANT_AVAILABILITY_CHECKED -> handleRestaurantAvailabilityChecked(event, order);
+        case RESTAURANT_AVAILABILITY_CHECK_FAILED -> handleRestaurantAvailabilityFailed(event, order);
+        case COURIER_ASSIGNED -> handleCourierAssigned(event, order);
+        case COURIER_UNASSIGNED -> handleCourierUnassigned(event, order);
+        case COURIER_TOOK_ORDER -> handleCourierTookDelivery(event, order);
+        case ORDER_CREATED -> handleOrderCreated(event, order);
+        case ORDER_CANCEL_REQUESTED -> handleRequestedCancelOrderEvent(event, order);
+        case ORDER_CANCELED -> log.info("Order {} canceled", id); // TODO: handler
+        case ORDER_DELIVERED -> handleOrderDelivered(event, order);
+        case MANUAL_REVIEW_REQUESTED -> handleManualReviewRequested(order);
+        default -> log.error("Unknown event type {}", type);
+      }
+    } finally {
+      MDC.clear();
     }
   }
 
@@ -80,6 +92,11 @@ public class OrderOrchestrator {
     return orderOpt.get();
   }
 
+  private void handleOrderCreated(final OrderEvent event, final Order order) {
+    log.info("Handle order created event for order: {}", order.getId());
+    taskScheduler.checkPaymentAuthorized(order.getId(), event.getXRayId());
+  }
+
   private void handlePaymentValidated(final OrderEvent event, final Order order) {
     final var isCanBeMoved = orderService.onPaymentValidated(event, order);
 
@@ -87,13 +104,21 @@ public class OrderOrchestrator {
       return;
     }
 
-    sagaCommandPublisher.checkRestaurant(order);
+    taskScheduler.checkRestaurantValidated(order.getId(), event.getXRayId());
+    final var command = Restaurant.ValidateRestaurantCommand.newBuilder()
+        .setCommandId(UUID.randomUUID().toString())
+        .setOrderId(order.getId())
+        .setAccountId(order.getAccountId())
+        .setRestaurantId(order.getRestaurantId())
+        .setType(Command.CommandType.CHECK_RESTAURANT_AVAILABILITY)
+        .setXRayId(event.getXRayId());
+    outbox.sendCheckRestaurantCommand(command.build());
   }
 
-  private void handlePaymentValidationFailed(final Order order) {
+  private void handlePaymentValidationFailed(final OrderEvent event, final Order order) {
     final var isCanBeMoved = orderService.onPaymentAuthorizationFailed(order);
     if (isCanBeMoved) {
-      sagaCommandPublisher.cancelOrder(order.getId(), "Payment validation failed");
+      outbox.sendCancelOrderRequestedEvent(order.getId(), "Payment validation failed", event.getXRayId());
     }
   }
 
@@ -105,7 +130,8 @@ public class OrderOrchestrator {
       return;
     }
 
-    sagaCommandPublisher.findCourier(order);
+    taskScheduler.checkCourierAssigned(order.getId(), event.getXRayId());
+    outbox.sendCommandFindCourier(order, event.getXRayId());
   }
 
   private void handleRestaurantAvailabilityFailed(final OrderEvent event, final Order order) {
@@ -114,18 +140,18 @@ public class OrderOrchestrator {
       return;
     }
 
-    sagaCommandPublisher.cancelOrder(order.getId(), "Restaurant is not available");
+    outbox.sendCancelOrderRequestedEvent(order.getId(), "Restaurant is not available", event.getXRayId());
   }
 
   private void handleCourierAssigned(final OrderEvent event, final Order order) {
-    final var orderId = event.getId();
+    final var orderId = event.getOrderId();
 
     final var isCanBeMoved = orderService.onCourierAssigned(event, order);
     if (!isCanBeMoved) {
       return;
     }
 
-    scheduler.checkCourierTookOrder(orderId);
+    taskScheduler.checkCourierTookOrder(orderId, event.getXRayId());
   }
 
   private void handleCourierUnassigned(final OrderEvent event, final Order order) {
@@ -135,28 +161,21 @@ public class OrderOrchestrator {
       return;
     }
 
-    if (order.isCanceling()) {
-      log.info("Void payment for order {}", orderId);
-      sagaCommandPublisher.voidPayment(order);
-      return;
-    }
-
     log.info("Find new courier for order {}", orderId);
-
-    sagaCommandPublisher.findCourier(order);
+    outbox.sendCommandFindCourier(order, event.getXRayId());
   }
 
   private void handleCourierTookDelivery(final OrderEvent event, final Order order) {
-    final var orderId = event.getId();
+    final var orderId = event.getOrderId();
     final var isCanBeMoved = orderService.onCourierTookDelivery(event, order);
     if (!isCanBeMoved) {
       return;
     }
 
-    scheduler.checkOrderDelivered(orderId);
+    taskScheduler.checkOrderDelivered(orderId, event.getXRayId());
   }
 
-  private void handleOrderDelivered(final Order order) {
+  private void handleOrderDelivered(final OrderEvent event, final Order order) {
     final var isCanBeMoved = orderService.onOrderDelivered(order);
     if (isCanBeMoved) {
       final var orderCourier = orderService.findOrderCouriersById(order.getId())
@@ -164,46 +183,35 @@ public class OrderOrchestrator {
           .filter(OrderCourier::isAssigned)
           .findFirst()
           .orElseThrow(() -> new IllegalStateException("Order courier not assigned"));
-      sagaEventPublisher.orderDelivered(order.getId(), order.getAccountId(), order.getRestaurantId(), orderCourier.getCourierId(), order.getAmount());
+      outbox.sendEvent(
+          OrderEvent.orderDelivered(
+              order.getId(),
+              order.getAccountId(),
+              order.getRestaurantId(),
+              orderCourier.getCourierId(),
+              order.getAmount()
+          ).withXRayId(event.getXRayId())
+      );
     }
   }
 
-  private void handlePaymentVoided(final Order order) {
+  private void handleManualReviewRequested(final Order order) {
+    log.info("Order {} manual review requested", order.getId());
+    orderService.manualReview(order);
+  }
+
+  private void handlePaymentVoided(final OrderEvent event, final Order order) {
     final var isCanBeMoved = orderService.onPaymentVoided(order);
     if (!isCanBeMoved) {
       return;
     }
 
-    cancelSilently(order);
+    cancelSilently(order, event.getXRayId());
   }
 
-  private void handleCreateOrderCommand(final CreateOrderCommand command) {
-    final var id = command.getOrderId();
-    orderRepository.findByIdForUpdate(id)
-        .ifPresentOrElse(
-            order -> log.warn("Order {} already exists. Ignoring", id),
-            () -> {
-              final var orderOpt = orderService.save(
-                  id,
-                  command.getAccountId(),
-                  command.getRestaurantId(),
-                  command.getAmount(),
-                  command.getCurrency()
-              );
-
-              if (orderOpt.isPresent()) {
-                final var order = orderOpt.get();
-                sagaEventPublisher.orderCreated(order.getId(), order.getAccountId(), order.getCreatedAt());
-                sagaCommandPublisher.validatePayment(id, command.getAccountId(), command.getAmount());
-              }
-            }
-        );
-  }
-
-  private void handleCancelOrderCommand(final CancelOrderCommand command) {
-    final var orderId = command.getOrderId();
-    log.info("Canceling order {}. Reason: {}", orderId, command.getReason());
-    final Order order = findOrder(orderId);
+  private void handleRequestedCancelOrderEvent(final OrderEvent event, final Order order) {
+    final var orderId = event.getOrderId();
+    log.info("Canceling order {}", orderId);
     final var status = order.getStatus();
 
     if (status.isTerminal()) {
@@ -217,23 +225,34 @@ public class OrderOrchestrator {
     }
 
     if (status.isCanBeCancelledSilently()) {
-      cancelSilently(order);
+      cancelSilently(order, event.getXRayId());
       return;
     }
 
     orderService.cancelingOrder(order);
     if (status == OrderStatus.PAYMENT_AUTHORIZED || status == OrderStatus.COURIER_UNASSIGNED) {
-      sagaCommandPublisher.voidPayment(order);
+      outbox.sendVoidPaymentCommand(order, event.getXRayId());
     } else if (status == OrderStatus.COURIER_ASSIGNED) {
       final var orderCourier = orderCourierRepository.findById(order.getOrderCourierId());
-      sagaCommandPublisher.unassignCourier(orderId, orderCourier.getCourierId());
+      outbox.sendUnassignCourierCommand(orderId, orderCourier.getCourierId(), event.getXRayId());
     } else {
-      orderService.manualReview(order);
+      outbox.sendEvent(OrderEvent.manualReviewRequested(orderId, order.getAccountId(), event.getXRayId()));
     }
   }
 
-  private void cancelSilently(final Order order) {
+  private void cancelSilently(final Order order, final String xRayId) {
     orderService.cancelOrder(order);
-    sagaEventPublisher.orderCanceled(order.getId(), order.getAccountId(), order.getAmount());
+    outbox.sendEvent(
+        OrderEvent.orderCanceled(order.getId(), order.getAccountId(), order.getAmount()).withXRayId(xRayId)
+    );
+  }
+
+  private boolean saveEvent(final OrderEvent event) {
+    final var entity = new Event();
+    entity.setEventId(event.getEventId());
+    entity.setAggregateId(event.getOrderId());
+    entity.setType(event.getType());
+    entity.setCreatedAt(clock.instant());
+    return eventsRepository.save(entity) == 1;
   }
 }

@@ -1,16 +1,10 @@
 package com.kasjan.order.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.kasjan.Scheduler;
-import com.kasjan.order.task.CheckCourierAssignedTask;
-import com.kasjan.order.task.CheckCourierUnassignedTask;
-import com.kasjan.order.task.CheckCourierTookOrderTask;
-import com.kasjan.order.task.CheckOrderCancelledTask;
-import com.kasjan.order.task.CheckOrderDeliveredTask;
-import com.kasjan.order.task.CheckPaymentAuthorizedTask;
-import com.kasjan.order.task.CheckOrderPaymentVoidedTask;
-import com.kasjan.order.task.CheckRestaurantValidatedTask;
-import com.kasjan.order.task.Tasks;
+import com.kasjan.flow.MicronautTransactionRunner;
+import com.kasjan.order.task.WithTaskId;
 import io.micronaut.context.annotation.Bean;
 import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Primary;
@@ -18,11 +12,12 @@ import io.micronaut.context.event.BeanCreatedEvent;
 import io.micronaut.context.event.BeanCreatedEventListener;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.data.connection.ConnectionOperations;
+import io.micronaut.transaction.TransactionOperations;
 import jakarta.inject.Singleton;
 import java.sql.Connection;
 import java.time.Clock;
+import java.util.List;
 import java.util.concurrent.Executors;
-import org.apache.kafka.clients.producer.KafkaProducer;
 
 @Factory
 public class CommonConfig {
@@ -40,30 +35,25 @@ public class CommonConfig {
 
   @Bean(preDestroy = "shutdown")
   public Scheduler scheduler(
+      final TransactionOperations<Connection> transactionOperations,
       final ConnectionOperations<Connection> connectionOperations,
-      final CheckPaymentAuthorizedTask checkPaymentAuthorizedTask,
-      final CheckRestaurantValidatedTask checkRestaurantValidatedTask,
-      final CheckCourierAssignedTask checkCourierAssignedTask,
-      final CheckCourierUnassignedTask checkCourierUnassignedTask,
-      final CheckCourierTookOrderTask checkCourierTookOrderTask,
-      final CheckOrderDeliveredTask checkOrderDeliveredTask,
-      final CheckOrderCancelledTask checkOrderCancelledTask,
-      final CheckOrderPaymentVoidedTask checkOrderPaymentVoidedTask
+      final List<WithTaskId<?>> handlers
   ) {
     final var builder = new Scheduler.Builder();
+    handlers.forEach(h -> builder.task(h.getTaskName(), h));
     return builder.connectionOperations(connectionOperations)
         .executor(Executors.newCachedThreadPool())
-        .task(Tasks.CHECK_ORDER_PAYMENT_AUTHORIZED,
-              checkPaymentAuthorizedTask
-        )
-        .task(Tasks.CHECK_RESTAURANT_VALIDATED, checkRestaurantValidatedTask)
-        .task(Tasks.CHECK_COURIER_ASSIGNED, checkCourierAssignedTask)
-        .task(Tasks.CHECK_COURIER_UNASSIGNED, checkCourierUnassignedTask)
-        .task(Tasks.CHECK_COURIER_TOOK_ORDER, checkCourierTookOrderTask)
-        .task(Tasks.CHECK_ORDER_DELIVERED, checkOrderDeliveredTask)
-        .task(Tasks.CHECK_ORDER_CANCELLED, checkOrderCancelledTask)
-        .task(Tasks.CHECK_ORDER_PAYMENT_VOIDED, checkOrderPaymentVoidedTask)
+        .retryStrategy(new RetryStrategyImpl())
+        .transactionRunner(new MicronautTransactionRunner(transactionOperations))
+        .mapper(jacksonMapper())
         .build();
+  }
+
+  @Bean
+  public JacksonMapper jacksonMapper() {
+    ObjectMapper objectMapper = new ObjectMapper();
+    objectMapper.registerModule(new JavaTimeModule());
+    return new JacksonMapper(objectMapper);
   }
 
   @Singleton
@@ -74,15 +64,6 @@ public class CommonConfig {
       final var scheduler = event.getBean();
       scheduler.start();
       return scheduler;
-    }
-  }
-
-  static class KafkaProducerInitializer implements BeanCreatedEventListener<KafkaProducer> {
-    @Override
-    public KafkaProducer onCreated(@NonNull final BeanCreatedEvent<KafkaProducer> event) {
-      final var kafkaProducer = event.getBean();
-
-      return null;
     }
   }
 }

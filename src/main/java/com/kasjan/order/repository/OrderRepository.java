@@ -18,7 +18,7 @@ public class OrderRepository {
 
   public Optional<Order> findByIdForUpdate(final String id) {
     return jdbcOperations.prepareStatement(
-        "SELECT * FROM orders WHERE id = ? FOR UPDATE SKIP LOCKED",
+        "SELECT * FROM orders WHERE id = ? FOR UPDATE",
         stmt -> {
           stmt.setString(1, id);
           final var resultSet = stmt.executeQuery();

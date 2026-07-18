@@ -1,5 +1,7 @@
 package com.kasjan.order.service;
 
+import com.kasjan.command.proto.Command;
+import com.kasjan.command.proto.Payment;
 import com.kasjan.common.event.OrderEvent;
 import com.kasjan.order.entity.Order;
 import com.kasjan.order.entity.OrderCourier;
@@ -7,14 +9,12 @@ import com.kasjan.order.model.OrderDto;
 import com.kasjan.order.repository.OrderAndOrderStatusRepository;
 import com.kasjan.order.repository.OrderCourierRepository;
 import com.kasjan.order.repository.OrderRepository;
-import com.kasjan.order.saga.SagaCommandPublisher;
-import com.kasjan.order.task.TaskScheduler;
+import com.kasjan.order.saga.Outbox;
 import com.kasjan.common.model.OrderStatus;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import java.time.Clock;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 
@@ -25,77 +25,57 @@ public class OrderService {
   private final OrderRepository orderRepository;
   private final OrderAndOrderStatusRepository orderAndOrderStatusRepository;
   private final Clock clock;
-  private final TaskScheduler scheduler;
-  private final SagaCommandPublisher sagaCommandPublisher;
+  private final Outbox outbox;
   private final OrderCourierRepository orderCourierRepository;
 
   public OrderService(
       final OrderRepository orderRepository,
       final OrderAndOrderStatusRepository orderAndOrderStatusRepository,
       final Clock clock,
-      final TaskScheduler scheduler,
-      final SagaCommandPublisher sagaCommandPublisher,
+      final Outbox outbox,
       final OrderCourierRepository orderCourierRepository
   ) {
     this.orderRepository = orderRepository;
     this.orderAndOrderStatusRepository = orderAndOrderStatusRepository;
     this.clock = clock;
-    this.scheduler = scheduler;
-    this.sagaCommandPublisher = sagaCommandPublisher;
+    this.outbox = outbox;
     this.orderCourierRepository = orderCourierRepository;
   }
 
   @Transactional
-  public OrderDto create(final OrderDto orderDto) {
-    // TODO: validate
-    final String id = UUID.randomUUID().toString();
-    sagaCommandPublisher.createOrder(
-        id,
-        orderDto.accountId(),
-        orderDto.restaurantId(),
-        orderDto.amount(),
-        orderDto.currency()
-    );
-
-    return new OrderDto(
-        id,
-        OrderStatus.NEW,
-        orderDto.amount(),
-        orderDto.currency(),
-        orderDto.accountId(),
-        orderDto.restaurantId(),
-        orderDto.dishId(),
-        orderDto.deliveryTime(),
-        orderDto.coordinate()
-    );
-  }
-
-  public Optional<Order> save(
-      final String id,
-      final String accountId,
-      final String restaurantId,
-      final double amount,
-      final String currency
-  ) {
-    final var orderOpt = orderRepository.findByIdForUpdate(id);
-    if (orderOpt.isPresent()) {
-      log.info("Order {} already exists", id);
-      return Optional.empty();
-    }
+  public Order create(final OrderDto orderDto) {
     final var order = new Order();
-    order.setId(id);
-    order.setAccountId(accountId);
+    order.setId(UUID.randomUUID().toString());
+    order.setAccountId(orderDto.accountId());
     order.setStatus(OrderStatus.NEW);
-    order.setAmount(amount);
-    order.setCurrency(currency);
-    order.setRestaurantId(restaurantId);
+    order.setAmount(orderDto.amount());
+    order.setCurrency(orderDto.currency());
+    order.setRestaurantId(orderDto.restaurantId());
     order.setCreatedAt(clock.instant());
     orderAndOrderStatusRepository.save(order);
-    return Optional.of(order);
+
+    outbox.sendEvent(
+        OrderEvent.orderCreated(
+            UUID.randomUUID().toString(),
+            order.getId(),
+            order.getAccountId(),
+            order.getCreatedAt()
+        ).withXRayId(orderDto.xRayId())
+    );
+    final var command = Payment.PaymentCommand.newBuilder()
+        .setCommandId(UUID.randomUUID().toString())
+        .setOrderId(order.getId())
+        .setAccountId(order.getAccountId())
+        .setType(Command.CommandType.VALIDATE_PAYMENT)
+        .setAmount(order.getAmount())
+        .setXRayId(orderDto.xRayId());
+    outbox.sendValidatePaymentCommand(command.build());
+
+    return order;
   }
 
   public boolean onPaymentValidated(final OrderEvent event, final Order order) {
-    final var orderId = event.getId();
+    final var orderId = event.getOrderId();
     if (isOrderCanNotBeHandled(order)) {
       return false;
     }
@@ -133,7 +113,7 @@ public class OrderService {
   }
 
   public boolean onRestaurantChecked(final OrderEvent event, final Order order) {
-    final var orderId = event.getId();
+    final var orderId = event.getOrderId();
     final var restaurantId = event.getRestaurantId();
     if (isOrderCanNotBeHandled(order)) {
       return false;
@@ -158,7 +138,7 @@ public class OrderService {
   }
 
   public boolean onRestaurantCheckFailed(final OrderEvent event, final Order order) {
-    final var orderId = event.getId();
+    final var orderId = event.getOrderId();
     final var restaurantId = event.getRestaurantId();
     if (isOrderCanNotBeHandled(order)) {
       return false;
@@ -172,7 +152,7 @@ public class OrderService {
   }
 
   public boolean onCourierAssigned(final OrderEvent event, final Order order) {
-    final var orderId = event.getId();
+    final var orderId = event.getOrderId();
     final var courierId = event.getCourierId();
     if (isOrderCanNotBeHandled(order)) {
       return false;
@@ -198,7 +178,7 @@ public class OrderService {
   }
 
   public boolean onUnassignedCourier(final OrderEvent event, final Order order) {
-    final var orderId = event.getId();
+    final var orderId = event.getOrderId();
     final var courierId = event.getCourierId();
     if (isOrderCanNotBeHandled(order)) {
       return false;
@@ -218,7 +198,7 @@ public class OrderService {
   }
 
   public boolean onCourierTookDelivery(final OrderEvent event, final Order order) {
-    final var orderId = event.getId();
+    final var orderId = event.getOrderId();
     if (isOrderCanNotBeHandled(order)) {
       return false;
     }
@@ -229,7 +209,6 @@ public class OrderService {
         .anyMatch(oc -> oc.getCourierId().equals(event.getCourierId()));
     if (order.getStatus() == OrderStatus.COURIER_ASSIGNED && orderCourierPresent) {
       orderAndOrderStatusRepository.updateStatus(orderId, OrderStatus.COURIER_TOOK_DELIVERY);
-      scheduler.checkOrderDelivered(orderId);
 
       return true;
     }

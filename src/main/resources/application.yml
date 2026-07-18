@@ -1,8 +1,6 @@
 micronaut:
   application:
     name: order
-  server:
-    port: 8001
   security:
     expressions:
       enabled: true
@@ -18,6 +16,17 @@ micronaut:
             auth-order:
               url: http://localhost:8002/jwks
 
+grpc:
+  server:
+    port: 8001
+  channels:
+    payment-service:
+      address: "localhost:8005"
+      plaintext: true
+    restaurant-service:
+      address: "localhost:8006"
+      plaintext: true
+
 datasources:
   default:
     url: jdbc:postgresql://localhost:5433/order_db?currentSchema=order_schema
@@ -26,9 +35,6 @@ datasources:
     driver-class-name: org.postgresql.Driver
 
 kafka:
-  producers:
-    default:
-      interceptor.classes: com.kasjan.common.kafka.XRayIdProducerInterceptor
   consumers:
     default:
       enable-auto-commit: false

@@ -1,36 +1,35 @@
 package com.kasjan.order.task;
 
+import com.kasjan.common.event.OrderEvent;
 import com.kasjan.flow.Finish;
 import com.kasjan.model.Context;
-import com.kasjan.order.kafka.KafkaProducer;
 import com.kasjan.order.repository.OrderAndOrderStatusRepository;
 import com.kasjan.order.repository.OrderRepository;
-import com.kasjan.common.commands.CancelOrderCommand;
 import com.kasjan.common.model.OrderStatus;
-import io.micronaut.transaction.annotation.Transactional;
+import io.micronaut.context.BeanProvider;
 import jakarta.inject.Singleton;
+import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Singleton
 public class CheckPaymentAuthorizedTask extends AbstractOrderTask {
 
-  private final KafkaProducer kafkaProducer;
+  private final BeanProvider<TaskScheduler> taskScheduler;
   private final OrderRepository orderRepository;
   private final OrderAndOrderStatusRepository orderAndOrderStatusRepository;
 
   public CheckPaymentAuthorizedTask(
       final OrderRepository orderRepository,
       final OrderAndOrderStatusRepository orderAndOrderStatusRepository,
-      final KafkaProducer kafkaProducer
+      final BeanProvider<TaskScheduler> taskScheduler
   ) {
     this.orderRepository = orderRepository;
     this.orderAndOrderStatusRepository = orderAndOrderStatusRepository;
-    this.kafkaProducer = kafkaProducer;
+    this.taskScheduler = taskScheduler;
   }
 
   @Override
-  @Transactional
   public Finish handle(final Context<OrderTask> context) {
     try {
       final var data = start(context);
@@ -48,19 +47,29 @@ public class CheckPaymentAuthorizedTask extends AbstractOrderTask {
       final var isPaymentAuthExists = orderAndOrderStatusRepository.isChainExists(order, OrderStatus.PAYMENT_AUTHORIZED);
 
       if (!isPaymentAuthExists) {
-        log.info("Order {} not authorized", orderId);
-        final var cancelOrderCommand = new CancelOrderCommand(orderId, "Order not authorized");
-        kafkaProducer.sendOrderCommand(cancelOrderCommand); // TODO: reason enum
+        log.info("Order {} not authorized. Request to cancel order will be sent.", orderId);
+        taskScheduler.get().sendEvent(
+            OrderEvent.orderCancelRequested(
+                UUID.randomUUID().toString(),
+                orderId,
+                order.getAccountId()
+            ).withXRayId(data.getXRayId())
+        );
+        return new Finish.Success();
       }
       log.info("Order {} authorized. Ignoring", orderId);
 
       return new Finish.Success();
     } catch (final Exception e) {
       log.error("Failed to check order payment authorization", e);
-      //TransactionAspectSupport.currentTransactionStatus().setRollbackOnly(); TODO: ?
       return new Finish.Failed();
     } finally {
       finish();
     }
+  }
+
+  @Override
+  public Tasks getTask() {
+    return Tasks.CHECK_ORDER_PAYMENT_AUTHORIZED;
   }
 }

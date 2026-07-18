@@ -15,10 +15,7 @@ public record OrderDto(
     String restaurantId,
     String dishId,
     ZonedDateTime deliveryTime,
-    Coordinate coordinate
+    Coordinate coordinate,
+    String xRayId
 ) {
-
-  public OrderDto withAccountId(final String accountId) {
-    return new OrderDto(id, status, amount, currency, accountId, restaurantId, dishId, deliveryTime, coordinate);
-  }
 }

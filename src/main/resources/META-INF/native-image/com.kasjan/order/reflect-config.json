@@ -1,9 +1,5 @@
 [
   {
-    "name": "com.kasjan.common.kafka.XRayIdProducerInterceptor",
-    "allDeclaredConstructors": true
-  },
-  {
     "name": "com.kasjan.common.commands.GeneralOrderCommand",
     "allDeclaredConstructors": true,
     "allDeclaredFields": true,
