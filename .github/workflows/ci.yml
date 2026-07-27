@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout order
+        uses: actions/checkout@v4
+        with:
+          path: order
+
+      - name: Checkout common
+        uses: actions/checkout@v4
+        with:
+          repository: order-microservices/common
+          path: common
+
+      - name: Checkout scheduler
+        uses: actions/checkout@v4
+        with:
+          repository: order-microservices/scheduler
+          path: scheduler
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - name: Install common
+        working-directory: common
+        run: mvn clean install -DskipTests
+
+      - name: Install scheduler
+        working-directory: scheduler
+        run: mvn clean install -DskipTests
+
+      - name: Build order
+        working-directory: order
+        run: mvn -DskipTests package
