@@ -4,17 +4,13 @@ import com.kasjan.Scheduler;
 import com.kasjan.common.model.OrderStatus;
 import com.kasjan.flow.Finish;
 import com.kasjan.flow.Handler;
-import com.kasjan.flow.MicronautTransactionRunner;
 import com.kasjan.model.Context;
 import com.kasjan.order.entity.Order;
-import com.kasjan.order.kafka.KafkaProducer;
 import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.order.task.Tasks;
-import io.micronaut.context.annotation.Bean;
 import io.micronaut.data.connection.ConnectionOperations;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
-import io.micronaut.context.annotation.Factory;
-import io.micronaut.context.annotation.Replaces;
+import io.micronaut.context.annotation.Requires;
 import io.micronaut.transaction.TransactionOperations;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Inject;
@@ -24,18 +20,16 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.concurrent.Executors;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-import static org.mockito.Mockito.mock;
-
 @Slf4j
-@Factory
-@MicronautTest(transactional = false)
+@MicronautTest(environments = SchedulerTransactionTest.ENV, transactional = false)
 public class SchedulerTransactionTest {
+  static final String ENV = "scheduler-transaction-test";
+
   @Inject
   private TestTransaction testTransaction;
   @Inject
@@ -53,15 +47,6 @@ public class SchedulerTransactionTest {
   public void afterEach() {
     removeTasks();
     removeOrders();
-  }
-
-  @Factory
-  static class TestBeans {
-    @Singleton
-    @Replaces(KafkaProducer.class)
-    KafkaProducer kafkaProducer() {
-      return mock(KafkaProducer.class);
-    }
   }
 
   @Test
@@ -114,29 +99,6 @@ public class SchedulerTransactionTest {
     Assertions.assertEquals(OrderStatus.NEW, status);
   }
 
-
-
-  @Bean(preDestroy = "shutdown")
-  @Replaces(value = Scheduler.class/*, named = "check-event-scheduler"*/)
-  public Scheduler customScheduler(
-      final ConnectionOperations<Connection> connectionOperations,
-      final OrderRepository orderRepository,
-      final TransactionOperations<Connection> transactionOperations
-  ) {
-    final var scheduler = Scheduler.builder()
-        .connectionOperations(connectionOperations)
-        .transactionRunner(new MicronautTransactionRunner(transactionOperations))
-        .executor(Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors()))
-        .task(
-            "custom-task",
-            new TestSchedulerTask(orderRepository)
-        )
-        .retryStrategy(task -> Duration.ofSeconds(30).toMillis())
-        .build();
-    scheduler.start();
-    return scheduler;
-  }
-
   static class TestSchedulerTask implements Handler<String> {
 
     private final OrderRepository orderRepository;
@@ -164,6 +126,7 @@ public class SchedulerTransactionTest {
   }
 
   @Singleton
+  @Requires(env = ENV)
   public static class TestTransaction {
     private final Scheduler scheduler;
     private final OrderRepository orderRepository;
