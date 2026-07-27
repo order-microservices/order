@@ -44,6 +44,6 @@ jobs:
         working-directory: scheduler
         run: mvn clean install -DskipTests
 
-      - name: Build order
+      - name: Test order
         working-directory: order
-        run: mvn -DskipTests package
+        run: mvn test
