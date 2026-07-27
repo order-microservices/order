@@ -1,20 +1,20 @@
 package com.kasjan.order.task.command;
 
-import com.kasjan.command.proto.Restaurant;
+import com.kasjan.command.proto.Courier;
 import com.kasjan.flow.Finish;
 import com.kasjan.model.Context;
-import com.kasjan.order.grpc.RestaurantClient;
+import com.kasjan.order.grpc.CourierClient;
 import com.kasjan.order.task.Tasks;
 import com.kasjan.order.task.WithTaskId;
 import jakarta.inject.Singleton;
 
 @Singleton
-public class SendUnassingCourierCommand implements WithTaskId<Restaurant.UnassingCourierCommand> {
+public class SendUnassingCourierCommand implements WithTaskId<Courier.UnassingCourierCommand> {
 
-  private final RestaurantClient restaurantClient;
+  private final CourierClient courierClient;
 
-  public SendUnassingCourierCommand(final RestaurantClient restaurantClient) {
-    this.restaurantClient = restaurantClient;
+  public SendUnassingCourierCommand(final CourierClient courierClient) {
+    this.courierClient = courierClient;
   }
 
   @Override
@@ -23,13 +23,13 @@ public class SendUnassingCourierCommand implements WithTaskId<Restaurant.Unassin
   }
 
   @Override
-  public Finish handle(final Context<Restaurant.UnassingCourierCommand> context) {
-    restaurantClient.unassingCourier(context.getData());
+  public Finish handle(final Context<Courier.UnassingCourierCommand> context) {
+    courierClient.unassingCourier(context.getData());
     return Finish.SUCCESS;
   }
 
   @Override
-  public Class<Restaurant.UnassingCourierCommand> dataClazz() {
-    return Restaurant.UnassingCourierCommand.class;
+  public Class<Courier.UnassingCourierCommand> dataClazz() {
+    return Courier.UnassingCourierCommand.class;
   }
 }

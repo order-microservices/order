@@ -8,6 +8,7 @@ import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.common.model.OrderStatus;
 import io.micronaut.context.BeanProvider;
 import jakarta.inject.Singleton;
+import java.time.Clock;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 
@@ -18,15 +19,18 @@ public class CheckPaymentAuthorizedTask extends AbstractOrderTask {
   private final BeanProvider<TaskScheduler> taskScheduler;
   private final OrderRepository orderRepository;
   private final OrderAndOrderStatusRepository orderAndOrderStatusRepository;
+  private final Clock clock;
 
   public CheckPaymentAuthorizedTask(
       final OrderRepository orderRepository,
       final OrderAndOrderStatusRepository orderAndOrderStatusRepository,
-      final BeanProvider<TaskScheduler> taskScheduler
+      final BeanProvider<TaskScheduler> taskScheduler,
+      final Clock clock
   ) {
     this.orderRepository = orderRepository;
     this.orderAndOrderStatusRepository = orderAndOrderStatusRepository;
     this.taskScheduler = taskScheduler;
+    this.clock = clock;
   }
 
   @Override
@@ -52,7 +56,8 @@ public class CheckPaymentAuthorizedTask extends AbstractOrderTask {
             OrderEvent.orderCancelRequested(
                 UUID.randomUUID().toString(),
                 orderId,
-                order.getAccountId()
+                order.getAccountId(),
+                clock.instant()
             ).withXRayId(data.getXRayId())
         );
         return new Finish.Success();

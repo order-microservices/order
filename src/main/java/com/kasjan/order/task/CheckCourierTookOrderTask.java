@@ -1,12 +1,10 @@
 package com.kasjan.order.task;
 
-import com.kasjan.command.proto.Restaurant;
+import com.kasjan.command.proto.Courier;
 import com.kasjan.flow.Finish;
 import com.kasjan.model.Context;
 import com.kasjan.order.entity.Order;
-import com.kasjan.order.entity.OrderCourier;
 import com.kasjan.order.entity.OrderStatusChain;
-import com.kasjan.order.repository.OrderCourierRepository;
 import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.order.repository.OrderStatusChainRepository;
 import com.kasjan.common.model.OrderStatus;
@@ -24,20 +22,17 @@ public class CheckCourierTookOrderTask extends AbstractOrderTask {
   private final Clock clock;
   private final OrderRepository orderRepository;
   private final OrderStatusChainRepository orderStatusChainRepository;
-  private final OrderCourierRepository orderCourierRepository;
   private final BeanProvider<TaskScheduler> taskScheduler;
 
   public CheckCourierTookOrderTask(
       final Clock clock,
       final OrderRepository orderRepository,
       final OrderStatusChainRepository orderStatusChainRepository,
-      final OrderCourierRepository orderCourierRepository,
       final BeanProvider<TaskScheduler> taskScheduler
   ) {
     this.clock = clock;
     this.orderRepository = orderRepository;
     this.orderStatusChainRepository = orderStatusChainRepository;
-    this.orderCourierRepository = orderCourierRepository;
     this.taskScheduler = taskScheduler;
   }
 
@@ -59,12 +54,6 @@ public class CheckCourierTookOrderTask extends AbstractOrderTask {
         log.info("Order {} has no assigned courier", orderId);
         return new Finish.Success();
       }
-      final var orderCourierOpt = orderCourierRepository.findByIdForUpdate(orderCourierId);
-      if (orderCourierOpt.isEmpty()) {
-        log.warn("OrderCourier not found by id: {}", orderCourierId);
-        return new Finish.Success();
-      }
-      final OrderCourier orderCourier = orderCourierOpt.get();
       final OrderStatus status = order.getStatus();
 
       if (status == OrderStatus.MANUAL_REVIEW) {
@@ -77,7 +66,7 @@ public class CheckCourierTookOrderTask extends AbstractOrderTask {
       }
       if (status == OrderStatus.COURIER_TOOK_DELIVERY) {
         if (orderCourierId.equals(order.getOrderCourierId())) {
-          log.info("Courier {} took order {}", orderCourier.getCourierId(), orderId);
+          log.info("Courier {} took order {}", order.getOrderCourierId(), orderId);
         } else {
           log.info("Courier changed. Ignoring");
         }
@@ -85,17 +74,17 @@ public class CheckCourierTookOrderTask extends AbstractOrderTask {
         return new Finish.Success();
       }
 
-      if (!orderCourier.isAssigned()) {
+      if (order.getOrderCourierId() == null) {
         log.info("Courier has been unassigned the order {}", orderId);
-        return new Finish.Success();
+        return new Finish.Failed();
       }
       if (status == OrderStatus.COURIER_ASSIGNED && orderCourierId.equals(order.getOrderCourierId())) { // didn't take in appropriate time
-        log.info("Courier {} will be unassigned from order {}", orderCourier.getCourierId(), orderId);
-        unassignCourier(order, orderCourier.getCourierId(), data.getXRayId());
+        log.info("Courier {} will be unassigned from order {}", order.getOrderCourierId(), orderId);
+        unassignCourier(order, order.getOrderCourierId(), data.getXRayId());
         return new Finish.Success();
       }
 
-      return new Finish.Success();
+      return new Finish.Failed();
     } finally {
       finish();
     }
@@ -110,8 +99,7 @@ public class CheckCourierTookOrderTask extends AbstractOrderTask {
     orderStatusChain.setCreatedAt(clock.instant());
     orderStatusChainRepository.save(orderStatusChain);
 
-    orderCourierRepository.unassignCourier(order.getOrderCourierId());
-    final var command = Restaurant.UnassingCourierCommand.newBuilder()
+    final var command = Courier.UnassingCourierCommand.newBuilder()
         .setCommandId(UUID.randomUUID().toString())
         .setOrderId(order.getId())
         .setCourierId(courierId)

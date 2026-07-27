@@ -15,20 +15,6 @@ public class RestaurantClient {
     this.stub = RestaurantServiceGrpc.newBlockingStub(channel);
   }
 
-  public void unassingCourier(final Restaurant.UnassingCourierCommand command) {
-    final var defaultCommandResponse = this.stub.unassignCourier(command);
-    if (!defaultCommandResponse.getSuccess()) {
-      throw new RuntimeException(defaultCommandResponse.getErrorMsg());
-    }
-  }
-
-  public void assignCourier(final Restaurant.AssignCourierCommand command) {
-    final var defaultCommandResponse = this.stub.assignCourier(command);
-    if (!defaultCommandResponse.getSuccess()) {
-      throw new RuntimeException(defaultCommandResponse.getErrorMsg());
-    }
-  }
-
   public void validateRestaurant(final Restaurant.ValidateRestaurantCommand command) {
     final var defaultCommandResponse = this.stub.checkRestaurant(command);
     if (!defaultCommandResponse.getSuccess()) {

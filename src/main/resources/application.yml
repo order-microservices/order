@@ -26,6 +26,9 @@ grpc:
     restaurant-service:
       address: "localhost:8006"
       plaintext: true
+    courier-service:
+      address: "localhost:8007"
+      plaintext: true
 
 datasources:
   default:

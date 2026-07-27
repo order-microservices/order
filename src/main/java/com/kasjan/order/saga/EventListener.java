@@ -6,7 +6,6 @@ import io.micronaut.configuration.kafka.annotation.KafkaListener;
 import io.micronaut.configuration.kafka.annotation.OffsetStrategy;
 import io.micronaut.configuration.kafka.annotation.Topic;
 import io.micronaut.messaging.Acknowledgement;
-import java.io.IOException;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -39,6 +38,15 @@ public class EventListener {
 
   @Topic(Topics.RESTAURANT_EVENT)
   public void listenRestaurantEvent(
+      final OrderEvent event,
+      final Acknowledgement ack
+  ) {
+    orderOrchestrator.handleOrderEvent(event);
+    ack.ack();
+  }
+
+  @Topic(Topics.COURIER_EVENT)
+  public void listenCourierEvent(
       final OrderEvent event,
       final Acknowledgement ack
   ) {

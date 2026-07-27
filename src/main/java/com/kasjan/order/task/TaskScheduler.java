@@ -1,6 +1,7 @@
 package com.kasjan.order.task;
 
 import com.kasjan.Scheduler;
+import com.kasjan.command.proto.Courier;
 import com.kasjan.command.proto.Payment;
 import com.kasjan.command.proto.Restaurant;
 import com.kasjan.common.event.OrderEvent;
@@ -39,7 +40,7 @@ public class TaskScheduler {
     );
   }
 
-  public void sendUnassingCourierCommand(final Restaurant.UnassingCourierCommand command) {
+  public void sendUnassingCourierCommand(final Courier.UnassingCourierCommand command) {
     scheduler.schedule(
         Tasks.OUTBOX_SEND_UNASSIGN_COURIER.getName(),
         command.getCommandId(),
@@ -47,7 +48,7 @@ public class TaskScheduler {
     );
   }
 
-  public void sendCourierAssignCommand(final Restaurant.AssignCourierCommand command) {
+  public void sendCourierAssignCommand(final Courier.AssignCourierCommand command) {
     scheduler.schedule(
         Tasks.OUTBOX_SEND_ASSIGN_COURIER.getName(),
         command.getCommandId(),

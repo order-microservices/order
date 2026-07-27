@@ -4,17 +4,14 @@ import com.kasjan.command.proto.Command;
 import com.kasjan.command.proto.Payment;
 import com.kasjan.common.event.OrderEvent;
 import com.kasjan.order.entity.Order;
-import com.kasjan.order.entity.OrderCourier;
 import com.kasjan.order.model.OrderDto;
 import com.kasjan.order.repository.OrderAndOrderStatusRepository;
-import com.kasjan.order.repository.OrderCourierRepository;
 import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.order.saga.Outbox;
 import com.kasjan.common.model.OrderStatus;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import java.time.Clock;
-import java.util.List;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 
@@ -26,20 +23,17 @@ public class OrderService {
   private final OrderAndOrderStatusRepository orderAndOrderStatusRepository;
   private final Clock clock;
   private final Outbox outbox;
-  private final OrderCourierRepository orderCourierRepository;
 
   public OrderService(
       final OrderRepository orderRepository,
       final OrderAndOrderStatusRepository orderAndOrderStatusRepository,
       final Clock clock,
-      final Outbox outbox,
-      final OrderCourierRepository orderCourierRepository
+      final Outbox outbox
   ) {
     this.orderRepository = orderRepository;
     this.orderAndOrderStatusRepository = orderAndOrderStatusRepository;
     this.clock = clock;
     this.outbox = outbox;
-    this.orderCourierRepository = orderCourierRepository;
   }
 
   @Transactional
@@ -59,6 +53,7 @@ public class OrderService {
             UUID.randomUUID().toString(),
             order.getId(),
             order.getAccountId(),
+            order.getCreatedAt(),
             order.getCreatedAt()
         ).withXRayId(orderDto.xRayId())
     );
@@ -144,7 +139,7 @@ public class OrderService {
       return false;
     }
     if (order.getRestaurantId().equals(restaurantId) && order.getStatus() == OrderStatus.PAYMENT_AUTHORIZED) {
-      orderAndOrderStatusRepository.updateStatus(orderId, OrderStatus.CANCELING);
+      orderAndOrderStatusRepository.updateStatus(orderId, OrderStatus.RESTAURANT_CHECK_FAILED);
       return true;
     }
 
@@ -184,13 +179,9 @@ public class OrderService {
       return false;
     }
 
-    final var orderCourierPresent = orderCourierRepository.findByOrderId(orderId)
-        .stream()
-        .filter(OrderCourier::isAssigned)
-        .anyMatch(oc -> oc.getCourierId().equals(courierId));
-    if (order.getStatus() == OrderStatus.COURIER_ASSIGNED && orderCourierPresent) {
+    if (order.getStatus() == OrderStatus.COURIER_ASSIGNED && order.getOrderCourierId() != null) {
       orderAndOrderStatusRepository.updateStatus(orderId, OrderStatus.COURIER_UNASSIGNED);
-      orderCourierRepository.unassignCourier(order.getOrderCourierId());
+      orderRepository.unassignCourier(order.getOrderCourierId());
       return true;
     }
 
@@ -203,11 +194,7 @@ public class OrderService {
       return false;
     }
 
-    final var orderCourierPresent = orderCourierRepository.findByOrderId(orderId)
-        .stream()
-        .filter(OrderCourier::isAssigned)
-        .anyMatch(oc -> oc.getCourierId().equals(event.getCourierId()));
-    if (order.getStatus() == OrderStatus.COURIER_ASSIGNED && orderCourierPresent) {
+    if (order.getStatus() == OrderStatus.COURIER_ASSIGNED && order.getOrderCourierId() != null) {
       orderAndOrderStatusRepository.updateStatus(orderId, OrderStatus.COURIER_TOOK_DELIVERY);
 
       return true;
@@ -251,10 +238,6 @@ public class OrderService {
 
   public void manualReview(final Order order) {
     orderAndOrderStatusRepository.updateStatus(order.getId(), OrderStatus.MANUAL_REVIEW);
-  }
-
-  public List<OrderCourier> findOrderCouriersById(final String id) {
-    return orderCourierRepository.findByOrderId(id);
   }
 
   private boolean isOrderCanNotBeHandled(final Order order) {

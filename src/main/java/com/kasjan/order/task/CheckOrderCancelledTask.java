@@ -8,6 +8,7 @@ import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.order.saga.Outbox;
 import io.micronaut.context.BeanProvider;
 import jakarta.inject.Singleton;
+import java.time.Clock;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -16,10 +17,16 @@ public class CheckOrderCancelledTask extends AbstractOrderTask {
 
   private final OrderRepository orderRepository;
   private final BeanProvider<Outbox> outbox;
+  private final Clock clock;
 
-  public CheckOrderCancelledTask(final OrderRepository orderRepository, final BeanProvider<Outbox> outbox) {
+  public CheckOrderCancelledTask(
+      final OrderRepository orderRepository,
+      final BeanProvider<Outbox> outbox,
+      final Clock clock
+  ) {
     this.orderRepository = orderRepository;
     this.outbox = outbox;
+    this.clock = clock;
   }
 
   @Override
@@ -38,7 +45,7 @@ public class CheckOrderCancelledTask extends AbstractOrderTask {
       if (order.getStatus() != OrderStatus.CANCELED && context.getRetries() > 3) {
         log.info("Order {} has not been cancelled yet. Status: {}", orderId, order.getStatus());
         outbox.get().sendEvent(
-            OrderEvent.manualReviewRequested(orderId, order.getAccountId(), data.getXRayId())
+            OrderEvent.manualReviewRequested(orderId, order.getAccountId(), data.getXRayId(), clock.instant())
         );
         return new Finish.Failed();
       }

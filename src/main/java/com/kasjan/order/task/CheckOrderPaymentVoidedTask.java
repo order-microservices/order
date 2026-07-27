@@ -8,6 +8,7 @@ import com.kasjan.common.model.OrderStatus;
 import com.kasjan.order.saga.Outbox;
 import io.micronaut.context.BeanProvider;
 import jakarta.inject.Singleton;
+import java.time.Clock;
 import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
 
@@ -17,10 +18,17 @@ public class CheckOrderPaymentVoidedTask extends AbstractOrderTask {
 
   private final OrderRepository orderRepository;
   private final BeanProvider<Outbox> outbox;
+  private final Clock clock;
 
-  public CheckOrderPaymentVoidedTask(final OrderRepository orderRepository, final BeanProvider<Outbox> outbox) {
+  public CheckOrderPaymentVoidedTask(
+      final OrderRepository orderRepository,
+      final BeanProvider<Outbox> outbox,
+      final Clock clock
+  ) {
     this.orderRepository = orderRepository;
     this.outbox = outbox;
+    this.clock = clock;
+
   }
 
   @Override
@@ -41,7 +49,7 @@ public class CheckOrderPaymentVoidedTask extends AbstractOrderTask {
 
       if (order.getStatus() == OrderStatus.PAYMENT_AUTHORIZED && context.getRetries() > 3) {
         outbox.get().sendEvent(
-            OrderEvent.manualReviewRequested(orderId, order.getAccountId(), data.getXRayId())
+            OrderEvent.manualReviewRequested(orderId, order.getAccountId(), data.getXRayId(), clock.instant())
         );
         return new Finish.Success();
       }

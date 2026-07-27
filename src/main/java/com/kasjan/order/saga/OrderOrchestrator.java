@@ -6,9 +6,7 @@ import com.kasjan.common.MdcConstants;
 import com.kasjan.common.event.OrderEvent;
 import com.kasjan.order.entity.Event;
 import com.kasjan.order.entity.Order;
-import com.kasjan.order.entity.OrderCourier;
 import com.kasjan.order.repository.EventsRepository;
-import com.kasjan.order.repository.OrderCourierRepository;
 import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.order.service.OrderService;
 import com.kasjan.common.model.OrderStatus;
@@ -25,7 +23,6 @@ import org.slf4j.MDC;
 public class OrderOrchestrator {
 
   private final OrderRepository orderRepository;
-  private final OrderCourierRepository orderCourierRepository;
   private final OrderService orderService;
   private final Outbox outbox;
   private final EventsRepository eventsRepository;
@@ -34,14 +31,12 @@ public class OrderOrchestrator {
 
   public OrderOrchestrator(
       final OrderRepository orderRepository,
-      final OrderCourierRepository orderCourierRepository,
       final OrderService orderService,
       final Outbox outbox,
       final EventsRepository eventsRepository,
       final Clock clock, final TaskScheduler taskScheduler
   ) {
     this.orderRepository = orderRepository;
-    this.orderCourierRepository = orderCourierRepository;
     this.orderService = orderService;
     this.outbox = outbox;
     this.eventsRepository = eventsRepository;
@@ -178,20 +173,7 @@ public class OrderOrchestrator {
   private void handleOrderDelivered(final OrderEvent event, final Order order) {
     final var isCanBeMoved = orderService.onOrderDelivered(order);
     if (isCanBeMoved) {
-      final var orderCourier = orderService.findOrderCouriersById(order.getId())
-          .stream()
-          .filter(OrderCourier::isAssigned)
-          .findFirst()
-          .orElseThrow(() -> new IllegalStateException("Order courier not assigned"));
-      outbox.sendEvent(
-          OrderEvent.orderDelivered(
-              order.getId(),
-              order.getAccountId(),
-              order.getRestaurantId(),
-              orderCourier.getCourierId(),
-              order.getAmount()
-          ).withXRayId(event.getXRayId())
-      );
+      log.info("Order {} delivered", order.getId());
     }
   }
 
@@ -233,17 +215,20 @@ public class OrderOrchestrator {
     if (status == OrderStatus.PAYMENT_AUTHORIZED || status == OrderStatus.COURIER_UNASSIGNED) {
       outbox.sendVoidPaymentCommand(order, event.getXRayId());
     } else if (status == OrderStatus.COURIER_ASSIGNED) {
-      final var orderCourier = orderCourierRepository.findById(order.getOrderCourierId());
-      outbox.sendUnassignCourierCommand(orderId, orderCourier.getCourierId(), event.getXRayId());
+      outbox.sendUnassignCourierCommand(orderId, order.getOrderCourierId(), order.getAccountId(), event.getXRayId());
     } else {
-      outbox.sendEvent(OrderEvent.manualReviewRequested(orderId, order.getAccountId(), event.getXRayId()));
+      outbox.sendEvent(
+          OrderEvent.manualReviewRequested(orderId, order.getAccountId(), event.getXRayId(), clock.instant())
+      );
     }
   }
 
   private void cancelSilently(final Order order, final String xRayId) {
     orderService.cancelOrder(order);
     outbox.sendEvent(
-        OrderEvent.orderCanceled(order.getId(), order.getAccountId(), order.getAmount()).withXRayId(xRayId)
+        OrderEvent.orderCanceled(
+            order.getId(), order.getAccountId(), order.getAmount(), clock.instant()
+        ).withXRayId(xRayId)
     );
   }
 
