@@ -194,9 +194,13 @@ public class SchedulerTransactionTest {
           amount,
           currency,
           restaurant_id,
+          pickup_location_lat,
+          pickup_location_lon,
+          delivery_location_lat,
+          delivery_location_lon,
           created_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       """)) {
 
         statement.setString(1, ORDER_ID);
@@ -205,7 +209,11 @@ public class SchedulerTransactionTest {
         statement.setDouble(4, 100.0);
         statement.setString(5, "USD");
         statement.setString(6, "restaurant-id");
-        statement.setTimestamp(7, Timestamp.from(Instant.now()));
+        statement.setDouble(7, 0);
+        statement.setDouble(8, 0);
+        statement.setDouble(9, 0);
+        statement.setDouble(10, 0);
+        statement.setTimestamp(11, Timestamp.from(Instant.now()));
         statement.executeUpdate();
 
         return null;

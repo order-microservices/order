@@ -2,6 +2,7 @@ package com.kasjan.order.service;
 
 import com.kasjan.command.proto.Command;
 import com.kasjan.command.proto.Payment;
+import com.kasjan.common.model.Location;
 import com.kasjan.common.event.OrderEvent;
 import com.kasjan.order.entity.Order;
 import com.kasjan.order.model.OrderDto;
@@ -45,7 +46,10 @@ public class OrderService {
     order.setAmount(orderDto.amount());
     order.setCurrency(orderDto.currency());
     order.setRestaurantId(orderDto.restaurantId());
+    order.setDeliveryLocation(orderDto.deliveryLocation());
+    order.setPickUpLocation(orderDto.pickupLocation());
     order.setCreatedAt(clock.instant());
+    // TODO: check if order saved
     orderAndOrderStatusRepository.save(order);
 
     outbox.sendEvent(
@@ -63,7 +67,9 @@ public class OrderService {
         .setAccountId(order.getAccountId())
         .setType(Command.CommandType.VALIDATE_PAYMENT)
         .setAmount(order.getAmount())
-        .setXRayId(orderDto.xRayId());
+        .setCurrency(order.getCurrency())
+        .setXRayId(orderDto.xRayId())
+        .setCreatedAt(clock.instant().getEpochSecond());
     outbox.sendValidatePaymentCommand(command.build());
 
     return order;

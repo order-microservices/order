@@ -3,6 +3,7 @@ package com.kasjan.order.controller;
 import com.kasjan.command.proto.Order;
 import com.kasjan.command.proto.OrderServiceGrpc;
 import com.kasjan.common.MdcConstants;
+import com.kasjan.common.model.Location;
 import com.kasjan.order.model.OrderDto;
 import com.kasjan.order.service.OrderService;
 import io.grpc.stub.StreamObserver;
@@ -29,6 +30,8 @@ public class OrderGrpcController extends OrderServiceGrpc.OrderServiceImplBase {
       final StreamObserver<Order.CreateOrderCommandResponse> responseObserver
   ) {
     try {
+      // TODO: validate request
+      // TODO: handle commandId
       MDC.put(MdcConstants.X_RAY_ID, request.getXRayId());
       log.info("Received order request with amount: {}", request.getAmount());
       final var order = orderService.create(
@@ -41,7 +44,8 @@ public class OrderGrpcController extends OrderServiceGrpc.OrderServiceImplBase {
               request.getRestaurantId(),
               null,
               null,
-              null,
+              new Location(request.getDeliveryLocation().getLatitude(), request.getDeliveryLocation().getLongitude()),
+              new Location(request.getPickUpLocation().getLatitude(), request.getPickUpLocation().getLongitude()),
               xRayId(request)
           )
       );

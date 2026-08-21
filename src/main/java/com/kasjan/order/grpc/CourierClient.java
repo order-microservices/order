@@ -22,8 +22,8 @@ public class CourierClient {
     }
   }
 
-  public void assignCourier(final Courier.AssignCourierCommand command) {
-    final var defaultCommandResponse = this.stub.assignCourier(command);
+  public void findCourierForOrder(final Courier.FindCouriersForOrderCommand command) {
+    final var defaultCommandResponse = this.stub.findCouriersForOrder(command);
     if (!defaultCommandResponse.getSuccess()) {
       throw new RuntimeException(defaultCommandResponse.getErrorMsg());
     }

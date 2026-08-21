@@ -1,6 +1,6 @@
 package com.kasjan.order.model;
 
-import com.kasjan.common.model.Coordinate;
+import com.kasjan.common.model.Location;
 import com.kasjan.common.model.OrderStatus;
 import io.micronaut.serde.annotation.Serdeable;
 import java.time.ZonedDateTime;
@@ -15,7 +15,8 @@ public record OrderDto(
     String restaurantId,
     String dishId,
     ZonedDateTime deliveryTime,
-    Coordinate coordinate,
+    Location deliveryLocation,
+    Location pickupLocation,
     String xRayId
 ) {
 }

@@ -9,7 +9,7 @@ import com.kasjan.order.task.WithTaskId;
 import jakarta.inject.Singleton;
 
 @Singleton
-public class SendAssignCourierCommand implements WithTaskId<Courier.AssignCourierCommand> {
+public class SendAssignCourierCommand implements WithTaskId<Courier.FindCouriersForOrderCommand> {
 
   private final CourierClient courierClient;
 
@@ -18,14 +18,14 @@ public class SendAssignCourierCommand implements WithTaskId<Courier.AssignCourie
   }
 
   @Override
-  public Finish handle(final Context<Courier.AssignCourierCommand> context) {
-    courierClient.assignCourier(context.getData());
+  public Finish handle(final Context<Courier.FindCouriersForOrderCommand> context) {
+    courierClient.findCourierForOrder(context.getData());
     return Finish.SUCCESS;
   }
 
   @Override
-  public Class<Courier.AssignCourierCommand> dataClazz() {
-    return Courier.AssignCourierCommand.class;
+  public Class<Courier.FindCouriersForOrderCommand> dataClazz() {
+    return Courier.FindCouriersForOrderCommand.class;
   }
 
   @Override

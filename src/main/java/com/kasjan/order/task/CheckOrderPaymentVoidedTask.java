@@ -55,7 +55,7 @@ public class CheckOrderPaymentVoidedTask extends AbstractOrderTask {
       }
 
       log.info("Order {} payment is not voided yet. Status: {}", orderId, order.getStatus());
-      return new Finish.Reschedule(Duration.ofMillis(context.getShift() * 2));
+      return new Finish.Reschedule(context.getShift().multipliedBy(2));
     } finally {
       finish();
     }

@@ -63,9 +63,9 @@ public class OrderOrchestrator {
         case PAYMENT_VOIDED -> handlePaymentVoided(event, order);
         case RESTAURANT_AVAILABILITY_CHECKED -> handleRestaurantAvailabilityChecked(event, order);
         case RESTAURANT_AVAILABILITY_CHECK_FAILED -> handleRestaurantAvailabilityFailed(event, order);
-        case COURIER_ASSIGNED -> handleCourierAssigned(event, order);
+        case COURIER_ACCEPTED_OFFER -> handleCourierAcceptedOffer(event, order);
         case COURIER_UNASSIGNED -> handleCourierUnassigned(event, order);
-        case COURIER_TOOK_ORDER -> handleCourierTookDelivery(event, order);
+        case COURIER_PICKED_UP_ORDER -> handleCourierTookDelivery(event, order);
         case ORDER_CREATED -> handleOrderCreated(event, order);
         case ORDER_CANCEL_REQUESTED -> handleRequestedCancelOrderEvent(event, order);
         case ORDER_CANCELED -> log.info("Order {} canceled", id); // TODO: handler
@@ -138,7 +138,7 @@ public class OrderOrchestrator {
     outbox.sendCancelOrderRequestedEvent(order.getId(), "Restaurant is not available", event.getXRayId());
   }
 
-  private void handleCourierAssigned(final OrderEvent event, final Order order) {
+  private void handleCourierAcceptedOffer(final OrderEvent event, final Order order) {
     final var orderId = event.getOrderId();
 
     final var isCanBeMoved = orderService.onCourierAssigned(event, order);

@@ -48,7 +48,7 @@ public class TaskScheduler {
     );
   }
 
-  public void sendCourierAssignCommand(final Courier.AssignCourierCommand command) {
+  public void sendCourierAssignCommand(final Courier.FindCouriersForOrderCommand command) {
     scheduler.schedule(
         Tasks.OUTBOX_SEND_ASSIGN_COURIER.getName(),
         command.getCommandId(),
@@ -97,7 +97,7 @@ public class TaskScheduler {
         Tasks.CHECK_COURIER_ASSIGNED.getName(),
         id(orderId, Tasks.CHECK_COURIER_ASSIGNED),
         orderTask(orderId, xRayId),
-        Duration.ofMinutes(1)
+        Duration.ofMinutes(20)
     );
   }
 
