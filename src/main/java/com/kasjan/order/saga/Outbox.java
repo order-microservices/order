@@ -10,6 +10,7 @@ import com.kasjan.order.entity.Order;
 import com.kasjan.order.task.TaskScheduler;
 import jakarta.inject.Singleton;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.UUID;
 
 @Singleton
@@ -30,9 +31,9 @@ public class Outbox {
     scheduler.sendValidatePaymentCommand(command);
   }
 
-  public void sendCancelOrderRequestedEvent(final String orderId, final String reason, final String xRayId) {
+  public void sendCancelOrderRequestedEvent(final String orderId, final Instant orderCreatedAt, final String reason, final String xRayId) {
     sendEvent(
-        OrderEvent.orderCancelRequested(UUID.randomUUID().toString(), orderId, null, clock.instant())
+        OrderEvent.orderCancelRequested(UUID.randomUUID().toString(), orderId, null, clock.instant(), orderCreatedAt)
             .withXRayId(xRayId)
     );
   }

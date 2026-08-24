@@ -114,7 +114,7 @@ public class OrderOrchestrator {
   private void handlePaymentValidationFailed(final OrderEvent event, final Order order) {
     final var isCanBeMoved = orderService.onPaymentAuthorizationFailed(order);
     if (isCanBeMoved) {
-      outbox.sendCancelOrderRequestedEvent(order.getId(), "Payment validation failed", event.getXRayId());
+      outbox.sendCancelOrderRequestedEvent(order.getId(), order.getCreatedAt(), "Payment validation failed", event.getXRayId());
     }
   }
 
@@ -136,7 +136,7 @@ public class OrderOrchestrator {
       return;
     }
 
-    outbox.sendCancelOrderRequestedEvent(order.getId(), "Restaurant is not available", event.getXRayId());
+    outbox.sendCancelOrderRequestedEvent(order.getId(), order.getCreatedAt(), "Restaurant is not available", event.getXRayId());
   }
 
   private void handleCourierAcceptedOffer(final OrderEvent event, final Order order) {
@@ -219,7 +219,13 @@ public class OrderOrchestrator {
       outbox.sendUnassignCourierCommand(orderId, order.getCourierId(), order.getAccountId(), event.getXRayId());
     } else {
       outbox.sendEvent(
-          OrderEvent.manualReviewRequested(orderId, order.getAccountId(), event.getXRayId(), clock.instant())
+          OrderEvent.manualReviewRequested(
+              orderId,
+              order.getAccountId(),
+              event.getXRayId(),
+              clock.instant(),
+              order.getCreatedAt()
+          )
       );
     }
   }
@@ -228,7 +234,7 @@ public class OrderOrchestrator {
     orderService.cancelOrder(order);
     outbox.sendEvent(
         OrderEvent.orderCanceled(
-            order.getId(), order.getAccountId(), order.getAmount(), clock.instant()
+            order.getId(), order.getAccountId(), order.getAmount(), clock.instant(), order.getCreatedAt()
         ).withXRayId(xRayId)
     );
   }
