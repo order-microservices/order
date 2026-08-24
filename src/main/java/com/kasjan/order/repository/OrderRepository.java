@@ -3,8 +3,12 @@ package com.kasjan.order.repository;
 import com.kasjan.common.model.Location;
 import com.kasjan.common.model.OrderStatus;
 import com.kasjan.order.entity.Order;
+import com.kasjan.order.entity.OrderStatusChain;
 import io.micronaut.data.jdbc.runtime.JdbcOperations;
 import jakarta.inject.Singleton;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -40,9 +44,8 @@ public class OrderRepository {
                 resultSet.getDouble("delivery_location_lat"),
                 resultSet.getDouble("delivery_location_lon")
             ));
-            order.setOrderCourierId(resultSet.getString("order_courier_id"));
+            order.setCourierId(resultSet.getString("courier_id"));
             order.setTimesCourierAssigned(resultSet.getInt("times_courier_assigned"));
-            order.setCanceling(resultSet.getBoolean("is_cancelling"));
             order.setCreatedAt(resultSet.getTimestamp("created_at").toInstant());
 
             return Optional.of(order);
@@ -69,8 +72,8 @@ public class OrderRepository {
     );
   }
 
-  public void save(final Order order) {
-    jdbcOperations.prepareStatement(
+  public int save(final Order order) {
+    return jdbcOperations.prepareStatement(
         """
             INSERT INTO orders(
                 id,
@@ -100,9 +103,7 @@ public class OrderRepository {
           statement.setDouble(9, deliveryLocation.latitude());
           statement.setDouble(10, deliveryLocation.longitude());
           statement.setTimestamp(11, java.sql.Timestamp.from(order.getCreatedAt()));
-          statement.executeUpdate();
-
-          return null;
+          return statement.executeUpdate();
         }
     );
   }
@@ -111,9 +112,9 @@ public class OrderRepository {
     jdbcOperations.prepareStatement(
         """
             UPDATE orders
-            SET order_courier_id = ?,
+            SET courier_id = ?,
                 times_courier_assigned = times_courier_assigned + 1
-            WHERE id = ?
+            WHERE id = ? AND courier_id IS NULL AND status = 'RESTAURANT_CHECKED'
             """,
         stmt -> {
           stmt.setObject(1, UUID.fromString(orderCourierId));
@@ -126,7 +127,7 @@ public class OrderRepository {
 
   public void unassignCourier(final String orderId) {
     jdbcOperations.prepareStatement(
-        "UPDATE orders SET order_courier_id = NULL, status = ? WHERE id = ?",
+        "UPDATE orders SET courier_id = NULL, status = ? WHERE id = ?",
         stmt -> {
           stmt.setString(1, OrderStatus.COURIER_UNASSIGNED.name());
           stmt.setString(2, orderId);
@@ -136,15 +137,32 @@ public class OrderRepository {
     );
   }
 
-  public void canceling(final String id) {
-    jdbcOperations.prepareStatement(
-        "UPDATE orders SET is_cancelling='true' WHERE id = ?",
+  public List<OrderStatusChain> findAllByOrderId(String orderId, Instant orderCreatedAt) {
+    return jdbcOperations.prepareStatement(
+        "SELECT * FROM order_status_chain WHERE order_id=? AND created_at > ?",
         stmt -> {
-          stmt.setString(1, id);
-          stmt.executeUpdate();
-          return null;
-      }
+          stmt.setString(1, orderId);
+          stmt.setTimestamp(2, java.sql.Timestamp.from(orderCreatedAt));
+          final var resultSet = stmt.executeQuery();
+          List<OrderStatusChain> orderStatusChains = new ArrayList<>();
+          while (resultSet.next()) {
+            OrderStatusChain orderStatusChain = new OrderStatusChain();
+            orderStatusChain.setId(UUID.fromString(resultSet.getString("id")));
+            orderStatusChain.setOrderId(resultSet.getString("order_id"));
+            orderStatusChain.setStatus(OrderStatus.valueOf(resultSet.getString("status")));
+            orderStatusChain.setCreatedAt(resultSet.getTimestamp("created_at").toInstant());
+
+            orderStatusChains.add(orderStatusChain);
+          }
+          return orderStatusChains;
+        }
     );
+  }
+
+  public boolean isChainExists(final Order order, final OrderStatus status) {
+    return findAllByOrderId(order.getId(), order.getCreatedAt())
+        .stream()
+        .anyMatch(chain -> chain.getStatus() == status);
   }
 
   private static Location locationOrZero(final Location location) {

@@ -24,10 +24,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 
 @Slf4j
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @MicronautTest(environments = SchedulerTransactionTest.ENV, transactional = false)
-public class SchedulerTransactionTest {
+public class SchedulerTransactionTest extends AbstractTest {
   static final String ENV = "scheduler-transaction-test";
 
   @Inject

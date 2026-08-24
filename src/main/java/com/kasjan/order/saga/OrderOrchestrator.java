@@ -63,6 +63,7 @@ public class OrderOrchestrator {
         case PAYMENT_VOIDED -> handlePaymentVoided(event, order);
         case RESTAURANT_AVAILABILITY_CHECKED -> handleRestaurantAvailabilityChecked(event, order);
         case RESTAURANT_AVAILABILITY_CHECK_FAILED -> handleRestaurantAvailabilityFailed(event, order);
+        case ORDER_OFFERED_TO_COURIER -> log.info("Order {} offered to courier", event);
         case COURIER_ACCEPTED_OFFER -> handleCourierAcceptedOffer(event, order);
         case COURIER_UNASSIGNED -> handleCourierUnassigned(event, order);
         case COURIER_PICKED_UP_ORDER -> handleCourierTookDelivery(event, order);
@@ -215,7 +216,7 @@ public class OrderOrchestrator {
     if (status == OrderStatus.PAYMENT_AUTHORIZED || status == OrderStatus.COURIER_UNASSIGNED) {
       outbox.sendVoidPaymentCommand(order, event.getXRayId());
     } else if (status == OrderStatus.COURIER_ASSIGNED) {
-      outbox.sendUnassignCourierCommand(orderId, order.getOrderCourierId(), order.getAccountId(), event.getXRayId());
+      outbox.sendUnassignCourierCommand(orderId, order.getCourierId(), order.getAccountId(), event.getXRayId());
     } else {
       outbox.sendEvent(
           OrderEvent.manualReviewRequested(orderId, order.getAccountId(), event.getXRayId(), clock.instant())
@@ -237,7 +238,7 @@ public class OrderOrchestrator {
     entity.setEventId(event.getEventId());
     entity.setAggregateId(event.getOrderId());
     entity.setType(event.getType());
-    entity.setCreatedAt(clock.instant());
+    entity.setCreatedAt(event.getEventTime());
     return eventsRepository.save(entity) == 1;
   }
 }

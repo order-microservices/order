@@ -4,14 +4,11 @@ import com.kasjan.command.proto.Courier;
 import com.kasjan.flow.Finish;
 import com.kasjan.model.Context;
 import com.kasjan.order.entity.Order;
-import com.kasjan.order.entity.OrderStatusChain;
 import com.kasjan.order.repository.OrderRepository;
-import com.kasjan.order.repository.OrderStatusChainRepository;
 import com.kasjan.common.model.OrderStatus;
 import io.micronaut.context.BeanProvider;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
-import java.time.Clock;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 
@@ -19,20 +16,14 @@ import lombok.extern.slf4j.Slf4j;
 @Singleton
 public class CheckCourierTookOrderTask extends AbstractOrderTask {
 
-  private final Clock clock;
   private final OrderRepository orderRepository;
-  private final OrderStatusChainRepository orderStatusChainRepository;
   private final BeanProvider<TaskScheduler> taskScheduler;
 
   public CheckCourierTookOrderTask(
-      final Clock clock,
       final OrderRepository orderRepository,
-      final OrderStatusChainRepository orderStatusChainRepository,
       final BeanProvider<TaskScheduler> taskScheduler
   ) {
-    this.clock = clock;
     this.orderRepository = orderRepository;
-    this.orderStatusChainRepository = orderStatusChainRepository;
     this.taskScheduler = taskScheduler;
   }
 
@@ -49,7 +40,7 @@ public class CheckCourierTookOrderTask extends AbstractOrderTask {
         return new Finish.Success();
       }
       final var order = orderOpt.get();
-      final var orderCourierId = order.getOrderCourierId();
+      final var orderCourierId = order.getCourierId();
       if (orderCourierId == null) {
         log.info("Order {} has no assigned courier", orderId);
         return new Finish.Success();
@@ -65,8 +56,8 @@ public class CheckCourierTookOrderTask extends AbstractOrderTask {
         return new Finish.Success();
       }
       if (status == OrderStatus.COURIER_TOOK_DELIVERY) {
-        if (orderCourierId.equals(order.getOrderCourierId())) {
-          log.info("Courier {} took order {}", order.getOrderCourierId(), orderId);
+        if (orderCourierId.equals(order.getCourierId())) {
+          log.info("Courier {} took order {}", order.getCourierId(), orderId);
         } else {
           log.info("Courier changed. Ignoring");
         }
@@ -74,13 +65,13 @@ public class CheckCourierTookOrderTask extends AbstractOrderTask {
         return new Finish.Success();
       }
 
-      if (order.getOrderCourierId() == null) {
+      if (order.getCourierId() == null) {
         log.info("Courier has been unassigned the order {}", orderId);
         return new Finish.Failed();
       }
-      if (status == OrderStatus.COURIER_ASSIGNED && orderCourierId.equals(order.getOrderCourierId())) { // didn't take in appropriate time
-        log.info("Courier {} will be unassigned from order {}", order.getOrderCourierId(), orderId);
-        unassignCourier(order, order.getOrderCourierId(), data.getXRayId());
+      if (status == OrderStatus.COURIER_ASSIGNED && orderCourierId.equals(order.getCourierId())) { // didn't take in appropriate time
+        log.info("Courier {} will be unassigned from order {}", order.getCourierId(), orderId);
+        unassignCourier(order, order.getCourierId(), data.getXRayId());
         return new Finish.Success();
       }
 
@@ -92,12 +83,6 @@ public class CheckCourierTookOrderTask extends AbstractOrderTask {
 
   private void unassignCourier(final Order order, final String courierId, final String xRayId) {
     orderRepository.unassignCourier(order.getId());
-
-    final var orderStatusChain = new OrderStatusChain();
-    orderStatusChain.setOrderId(order.getId());
-    orderStatusChain.setStatus(OrderStatus.COURIER_UNASSIGNED);
-    orderStatusChain.setCreatedAt(clock.instant());
-    orderStatusChainRepository.save(orderStatusChain);
 
     final var command = Courier.UnassingCourierCommand.newBuilder()
         .setCommandId(UUID.randomUUID().toString())

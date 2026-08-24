@@ -3,7 +3,6 @@ package com.kasjan.order.task;
 import com.kasjan.common.event.OrderEvent;
 import com.kasjan.flow.Finish;
 import com.kasjan.model.Context;
-import com.kasjan.order.repository.OrderAndOrderStatusRepository;
 import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.common.model.OrderStatus;
 import io.micronaut.context.BeanProvider;
@@ -18,17 +17,14 @@ public class CheckPaymentAuthorizedTask extends AbstractOrderTask {
 
   private final BeanProvider<TaskScheduler> taskScheduler;
   private final OrderRepository orderRepository;
-  private final OrderAndOrderStatusRepository orderAndOrderStatusRepository;
   private final Clock clock;
 
   public CheckPaymentAuthorizedTask(
       final OrderRepository orderRepository,
-      final OrderAndOrderStatusRepository orderAndOrderStatusRepository,
       final BeanProvider<TaskScheduler> taskScheduler,
       final Clock clock
   ) {
     this.orderRepository = orderRepository;
-    this.orderAndOrderStatusRepository = orderAndOrderStatusRepository;
     this.taskScheduler = taskScheduler;
     this.clock = clock;
   }
@@ -48,7 +44,7 @@ public class CheckPaymentAuthorizedTask extends AbstractOrderTask {
         log.info("Order {} finished with status {}", orderId, order.getStatus());
         return new Finish.Success();
       }
-      final var isPaymentAuthExists = orderAndOrderStatusRepository.isChainExists(order, OrderStatus.PAYMENT_AUTHORIZED);
+      final var isPaymentAuthExists = orderRepository.isChainExists(order, OrderStatus.PAYMENT_AUTHORIZED);
 
       if (!isPaymentAuthExists) {
         log.info("Order {} not authorized. Request to cancel order will be sent.", orderId);

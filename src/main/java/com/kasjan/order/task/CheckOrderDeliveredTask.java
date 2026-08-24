@@ -8,7 +8,6 @@ import io.micronaut.context.BeanProvider;
 import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import java.time.Clock;
-import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -45,10 +44,10 @@ public class CheckOrderDeliveredTask extends AbstractOrderTask {
         return new Finish.Success();
       }
       taskScheduler.get().sendEvent(
-          OrderEvent.orderCancelRequested(
-              UUID.randomUUID().toString(),
+          OrderEvent.manualReviewRequested(
               order.getId(),
               order.getAccountId(),
+              data.getXRayId(),
               clock.instant()
           )
       );

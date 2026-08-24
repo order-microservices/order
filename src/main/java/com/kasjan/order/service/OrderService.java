@@ -2,11 +2,9 @@ package com.kasjan.order.service;
 
 import com.kasjan.command.proto.Command;
 import com.kasjan.command.proto.Payment;
-import com.kasjan.common.model.Location;
 import com.kasjan.common.event.OrderEvent;
 import com.kasjan.order.entity.Order;
 import com.kasjan.order.model.OrderDto;
-import com.kasjan.order.repository.OrderAndOrderStatusRepository;
 import com.kasjan.order.repository.OrderRepository;
 import com.kasjan.order.saga.Outbox;
 import com.kasjan.common.model.OrderStatus;
@@ -21,18 +19,15 @@ import lombok.extern.slf4j.Slf4j;
 public class OrderService {
 
   private final OrderRepository orderRepository;
-  private final OrderAndOrderStatusRepository orderAndOrderStatusRepository;
   private final Clock clock;
   private final Outbox outbox;
 
   public OrderService(
       final OrderRepository orderRepository,
-      final OrderAndOrderStatusRepository orderAndOrderStatusRepository,
       final Clock clock,
       final Outbox outbox
   ) {
     this.orderRepository = orderRepository;
-    this.orderAndOrderStatusRepository = orderAndOrderStatusRepository;
     this.clock = clock;
     this.outbox = outbox;
   }
@@ -49,15 +44,16 @@ public class OrderService {
     order.setDeliveryLocation(orderDto.deliveryLocation());
     order.setPickUpLocation(orderDto.pickupLocation());
     order.setCreatedAt(clock.instant());
-    // TODO: check if order saved
-    orderAndOrderStatusRepository.save(order);
+    final var saved = orderRepository.save(order);
+    if (saved == 0) {
+      throw new IllegalStateException("Order already exists: " + order.getId());
+    }
 
     outbox.sendEvent(
         OrderEvent.orderCreated(
             UUID.randomUUID().toString(),
             order.getId(),
             order.getAccountId(),
-            order.getCreatedAt(),
             order.getCreatedAt()
         ).withXRayId(orderDto.xRayId())
     );
@@ -81,12 +77,12 @@ public class OrderService {
       return false;
     }
 
-    final var isPayed = orderAndOrderStatusRepository.isChainExists(
+    final var isPayed = orderRepository.isChainExists(
         order,
         OrderStatus.PAYMENT_AUTHORIZED
     );
     if (!isPayed) {
-      orderAndOrderStatusRepository.updateStatus(orderId, OrderStatus.PAYMENT_AUTHORIZED);
+      orderRepository.updateStatus(orderId, OrderStatus.PAYMENT_AUTHORIZED);
       return true;
     }
 
@@ -109,7 +105,7 @@ public class OrderService {
       return false;
     }
 
-    orderAndOrderStatusRepository.updateStatus(order.getId(), OrderStatus.PAYMENT_AUTHORIZATION_FAILED);
+    orderRepository.updateStatus(order.getId(), OrderStatus.PAYMENT_AUTHORIZATION_FAILED);
     return true;
   }
 
@@ -125,7 +121,7 @@ public class OrderService {
       return false;
     }
 
-    final var isAlreadyChecked = orderAndOrderStatusRepository.isChainExists(
+    final var isAlreadyChecked = orderRepository.isChainExists(
         order,
         OrderStatus.RESTAURANT_CHECKED
     );
@@ -134,7 +130,7 @@ public class OrderService {
       return false;
     }
 
-    orderAndOrderStatusRepository.updateStatus(orderId, OrderStatus.RESTAURANT_CHECKED);
+    orderRepository.updateStatus(orderId, OrderStatus.RESTAURANT_CHECKED);
     return true;
   }
 
@@ -145,7 +141,20 @@ public class OrderService {
       return false;
     }
     if (order.getRestaurantId().equals(restaurantId) && order.getStatus() == OrderStatus.PAYMENT_AUTHORIZED) {
-      orderAndOrderStatusRepository.updateStatus(orderId, OrderStatus.RESTAURANT_CHECK_FAILED);
+      orderRepository.updateStatus(orderId, OrderStatus.RESTAURANT_CHECK_FAILED);
+      return true;
+    }
+
+    return false;
+  }
+
+  public boolean onOrderOfferedToCourier(final OrderEvent event, final Order order) {
+    final var orderId = event.getOrderId();
+    if (isOrderCanNotBeHandled(order)) {
+      return false;
+    }
+    if (order.getStatus() == OrderStatus.RESTAURANT_CHECKED) {
+      orderRepository.updateStatus(orderId, OrderStatus.ORDER_OFFERED_TO_COURIER);
       return true;
     }
 
@@ -169,9 +178,9 @@ public class OrderService {
       return false;
     }
 
-    if (order.getStatus() == OrderStatus.RESTAURANT_CHECKED && order.getOrderCourierId() == null) {
+    if (order.getStatus() == OrderStatus.RESTAURANT_CHECKED && order.getCourierId() == null) {
       orderRepository.assignCourier(orderId, courierId);
-      orderAndOrderStatusRepository.updateStatus(orderId, OrderStatus.COURIER_ASSIGNED);
+      orderRepository.updateStatus(orderId, OrderStatus.COURIER_ASSIGNED);
       return true;
     }
 
@@ -185,9 +194,8 @@ public class OrderService {
       return false;
     }
 
-    if (order.getStatus() == OrderStatus.COURIER_ASSIGNED && order.getOrderCourierId() != null) {
-      orderAndOrderStatusRepository.updateStatus(orderId, OrderStatus.COURIER_UNASSIGNED);
-      orderRepository.unassignCourier(order.getOrderCourierId());
+    if (order.getStatus() == OrderStatus.COURIER_ASSIGNED && order.getCourierId() != null) {
+      orderRepository.unassignCourier(order.getCourierId());
       return true;
     }
 
@@ -200,8 +208,8 @@ public class OrderService {
       return false;
     }
 
-    if (order.getStatus() == OrderStatus.COURIER_ASSIGNED && order.getOrderCourierId() != null) {
-      orderAndOrderStatusRepository.updateStatus(orderId, OrderStatus.COURIER_TOOK_DELIVERY);
+    if (order.getStatus() == OrderStatus.COURIER_ASSIGNED && order.getCourierId() != null) {
+      orderRepository.updateStatus(orderId, OrderStatus.COURIER_TOOK_DELIVERY);
 
       return true;
     }
@@ -214,7 +222,7 @@ public class OrderService {
       return false;
     }
     if (order.getStatus() == OrderStatus.PAYMENT_AUTHORIZED || order.getStatus() == OrderStatus.CANCELING) {
-      orderAndOrderStatusRepository.updateStatus(order.getId(), OrderStatus.PAYMENT_VOIDED);
+      orderRepository.updateStatus(order.getId(), OrderStatus.PAYMENT_VOIDED);
       return true;
     }
 
@@ -226,7 +234,7 @@ public class OrderService {
       return false;
     }
     if (order.getStatus() == OrderStatus.COURIER_TOOK_DELIVERY) {
-      orderAndOrderStatusRepository.updateStatus(order.getId(), OrderStatus.DELIVERED);
+      orderRepository.updateStatus(order.getId(), OrderStatus.DELIVERED);
       return true;
     }
 
@@ -234,16 +242,15 @@ public class OrderService {
   }
 
   public void cancelOrder(final Order order) {
-    orderAndOrderStatusRepository.updateStatus(order.getId(), OrderStatus.CANCELED);
+    orderRepository.updateStatus(order.getId(), OrderStatus.CANCELED);
   }
 
   public void cancelingOrder(final Order order) {
-    orderRepository.canceling(order.getId());
-    orderAndOrderStatusRepository.updateStatus(order.getId(), OrderStatus.CANCELING);
+    orderRepository.updateStatus(order.getId(), OrderStatus.CANCELING);
   }
 
   public void manualReview(final Order order) {
-    orderAndOrderStatusRepository.updateStatus(order.getId(), OrderStatus.MANUAL_REVIEW);
+    orderRepository.updateStatus(order.getId(), OrderStatus.MANUAL_REVIEW);
   }
 
   private boolean isOrderCanNotBeHandled(final Order order) {
