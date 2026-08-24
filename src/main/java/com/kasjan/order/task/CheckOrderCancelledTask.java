@@ -45,7 +45,13 @@ public class CheckOrderCancelledTask extends AbstractOrderTask {
       if (order.getStatus() != OrderStatus.CANCELED && context.getRetries() > 3) {
         log.info("Order {} has not been cancelled yet. Status: {}", orderId, order.getStatus());
         outbox.get().sendEvent(
-            OrderEvent.manualReviewRequested(orderId, order.getAccountId(), data.getXRayId(), clock.instant())
+            OrderEvent.manualReviewRequested(
+                orderId,
+                order.getAccountId(),
+                data.getXRayId(),
+                clock.instant(),
+                order.getCreatedAt()
+            )
         );
         return new Finish.Failed();
       }

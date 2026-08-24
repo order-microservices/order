@@ -48,7 +48,8 @@ public class CheckOrderDeliveredTask extends AbstractOrderTask {
               order.getId(),
               order.getAccountId(),
               data.getXRayId(),
-              clock.instant()
+              clock.instant(),
+              order.getCreatedAt()
           )
       );
 

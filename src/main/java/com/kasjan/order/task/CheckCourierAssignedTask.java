@@ -56,7 +56,8 @@ public class CheckCourierAssignedTask extends AbstractOrderTask {
               UUID.randomUUID().toString(),
               order.getId(),
               order.getAccountId(),
-              clock.instant()
+              clock.instant(),
+              order.getCreatedAt()
           ).withXRayId(data.getXRayId())
       );
 

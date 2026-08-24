@@ -53,7 +53,8 @@ public class CheckPaymentAuthorizedTask extends AbstractOrderTask {
                 UUID.randomUUID().toString(),
                 orderId,
                 order.getAccountId(),
-                clock.instant()
+                clock.instant(),
+                order.getCreatedAt()
             ).withXRayId(data.getXRayId())
         );
         return new Finish.Success();

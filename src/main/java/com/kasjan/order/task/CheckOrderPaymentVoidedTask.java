@@ -49,7 +49,7 @@ public class CheckOrderPaymentVoidedTask extends AbstractOrderTask {
 
       if (order.getStatus() == OrderStatus.PAYMENT_AUTHORIZED && context.getRetries() > 3) {
         outbox.get().sendEvent(
-            OrderEvent.manualReviewRequested(orderId, order.getAccountId(), data.getXRayId(), clock.instant())
+            OrderEvent.manualReviewRequested(orderId, order.getAccountId(), data.getXRayId(), clock.instant(), order.getCreatedAt())
         );
         return new Finish.Success();
       }

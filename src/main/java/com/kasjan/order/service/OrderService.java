@@ -54,6 +54,7 @@ public class OrderService {
             UUID.randomUUID().toString(),
             order.getId(),
             order.getAccountId(),
+            order.getCreatedAt(),
             order.getCreatedAt()
         ).withXRayId(orderDto.xRayId())
     );
